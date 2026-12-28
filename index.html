@@ -156,7 +156,7 @@ button:focus-visible,canvas:focus-visible{outline:3px solid #fff;outline-offset:
     <nav id="bar" aria-label="Valikot"></nav>
     <div id="toast" role="status"></div>
   </div>
-  <div id="title"><h1>Kaivospomo</h1><p>Johda kaivosta pinnalta kultasuoneen.</p><span id="where"></span><button class="big" id="start">Aloita</button><button class="big two" id="pick">Valitse kaivos</button><small id="ver">Versio 1.06, 28.12.2026</small></div>
+  <div id="title"><h1>Kaivospomo</h1><p>Johda kaivosta pinnalta kultasuoneen.</p><span id="where"></span><button class="big" id="start">Aloita</button><button class="big two" id="pick">Valitse kaivos</button><small id="ver">Versio 1.07, 28.12.2026</small></div>
   <div id="modal" role="dialog" aria-modal="true" aria-label="Asetukset"></div>
 </div>
 <div id="over" aria-hidden="true"><div id="hand"></div></div>
@@ -1576,6 +1576,12 @@ function loader(g, a, k) { // matala kaivoslastari: moottori takana, nivel keske
 function rods(g, x, y) {
   rr(g, x, y - 7, 21, 6.2, 1, '#2C2527'); for (let i = 0; i < 3; i++) ln(g, i % 2 ? '#B9C6CC' : '#FFFFFF', 1.3, x + 1.2, y - 5.8 + i * 1.9, x + 19.8, y - 5.8 + i * 1.9); for (const q of [3.4, 15]) { rr(g, x + q, y - 7.8, 2.8, 7.8, 0.7, INK); rr(g, x + q + 0.6, y - 7.2, 1.5, 5.6, 0.4, '#FF8A3D'); }
 }
+/* Pitkäreikäkoneen iso kasetti: pyörivä rumpu, jossa on kankia vieri vieressä. x, y on rummun keskiviivan alku ja n kierto kankoina. */
+function drum(g, k, x, y, len, n) {
+  rr(g, x + 1, y - 5, len - 2, 10, 1, '#2C2527'); const s = TAU / 14;
+  for (let i = 0; i < 14; i++) { const q = i * s + n * s, z = Math.cos(q); if (z > 0.05) ln(g, i % 2 ? '#AEBCC3' : '#F4F8F9', 0.7 + z * 0.7, x - 0.6, y + Math.sin(q) * 4.5, x + len + 0.6, y + Math.sin(q) * 4.5); }
+  for (const q of [2, len / 2 - 1.6, len - 5.2]) { rr(g, x + q, y - 6.2, 3.2, 12.4, 1.1, INK); rr(g, x + q + 0.5, y - 5.6, 2.2, 11.2, 0.8, k.bg); rr(g, x + q + 0.5, y - 5.6, 2.2, 2.6, 0.7, k.hi); }
+}
 function tracks(g, x, w, roll) {
   rr(g, x, -10.5, w, 10.5, 5.2, '#17100F'); g.fillStyle = '#5C4F50'; const n = Math.floor((w - 8) / 4), s = (w - 8) / n; for (let i = 0; i < n; i++) { const q = x + 4 + (((i * s + roll * 4) % (w - 8)) + w - 8) % (w - 8); g.fillRect(q, -1.3, s * 0.62, 1.3); g.fillRect(2 * x + w - q - s * 0.62, -10.5, s * 0.62, 1.2); }
   rr(g, x + 2, -8.6, w - 4, 6.8, 3.4, '#3A3032'); dot(g, x + 5.2, -5.3, 3.4, '#6D7A81'); dot(g, x + 5.2, -5.3, 1.3, INK); dot(g, x + w - 5.2, -5.3, 3.4, '#6D7A81'); dot(g, x + w - 5.2, -5.3, 1.3, INK); const m = 4; for (let i = 0; i < m; i++) dot(g, x + 11.5 + i * (w - 23) / (m - 1), -3.6, 1.7, '#8FA0A8'); rr(g, x + 9, -8.2, w - 18, 2.2, 1, '#54636B');
@@ -1622,13 +1628,13 @@ const DRAW = {
     });
     wheel(g, -21, 7.6, a.roll); wheel(g, 4, 7.6, a.roll);
   },
-  pora(g, a) { // tuotantoporavaunu: kääntökehä ja pitkä syöttölaite
+  pora(g, a) { // tuotantoporavaunu: kääntökehä, pitkä syöttölaite ja iso kankikasetti
     const k = KIT.pora; chassis(g, -32, 18, -10); hood(g, k, -34, -22.5, 24, 12); body(g, k, -8, -16.5, 26, 7); cab(g, k, -10, -34, 15, 17); jack(g, 15, -9, a.work); jack(g, -12, -8, a.work);
     const n = a.p * 9, i = Math.min(8, Math.floor(n)), th = a.work ? (i - 4) * 0.16 : Math.PI / 2 - 0.06, f = n - i, y = a.work ? -26 : -23;
     cyl(g, 8, -14, 12.6, y + 2, 2.4); boom(g, k, 4.6, 12, -14, 14, y); hose(g, 7, -17, 13, y, -7);
     g.save(); g.translate(14, y); dot(g, 0, 0, 8, INK); dot(g, 0, 0, 7, k.lo); dot(g, 0, 0, 5.6, k.bg); for (let q = 0; q < 8; q++) dot(g, Math.cos(q * TAU / 8) * 4.4, Math.sin(q * TAU / 8) * 4.4, 0.7, INK); g.rotate(th);
     const top = a.work ? -23 : -26, len = a.work ? 40 : 44; rr(g, -2.2, top, 4.4, len, 1, '#54636B'); rr(g, -2.2, top, 1.3, len, 0.5, '#DCE5E9'); g.fillStyle = INK; for (let q = 1; q < 8; q++) g.fillRect(-0.4, top + q * len / 8, 2, 1.6);
-    for (let q = 0; q < 3; q++) ln(g, q % 2 ? STEEL : '#FFFFFF', 1, 4 + q * 1.5, top + 13, 4 + q * 1.5, top + 31); const hy = a.work ? 12 - f * 24 : 8; if (a.work) ln(g, '#F4F8F9', 1.5, 0, hy, 0, -34); rr(g, -4, hy, 7.6, 8.6, 1.4, k.lo); rr(g, -4, hy, 6.2, 8.6, 1.4, k.bg); rr(g, -3.4, hy + 0.7, 1.1, 7, 0.5, k.hi); rr(g, -1.6, hy - 2, 3.2, 2.6, 0.6, STEEL); rr(g, -3.6, top - 0.6, 7.2, 2.4, 0.8, INK); dot(g, 0, 0, 1.9, INK); g.restore();
+    g.save(); g.translate(a.work ? 9.4 : -9.4, a.work ? 13 : 7); g.rotate(-Math.PI / 2); drum(g, k, 0, 0, 29, a.work ? Math.floor(a.p * 36) + Math.min(1, (a.p * 36 % 1) * 4) : 0); g.restore(); const hy = a.work ? 12 - f * 24 : 8; if (a.work) ln(g, '#F4F8F9', 1.5, 0, hy, 0, -34); rr(g, -4, hy, 7.6, 8.6, 1.4, k.lo); rr(g, -4, hy, 6.2, 8.6, 1.4, k.bg); rr(g, -3.4, hy + 0.7, 1.1, 7, 0.5, k.hi); rr(g, -1.6, hy - 2, 3.2, 2.6, 0.6, STEEL); rr(g, -3.6, top - 0.6, 7.2, 2.4, 0.8, INK); dot(g, 0, 0, 1.9, INK); g.restore();
     wheel(g, -21, 7.6, a.roll); wheel(g, 4, 7.6, a.roll);
   },
   injek(g, a) { // injektointiauto: sekoittimet ja pumppu lavalla, hytin takana nosturi, jonka korissa injektointimies yltää ylimpiin reikiin
@@ -1699,10 +1705,10 @@ const DRAW = {
     const k = KIT.jakelu; rr(g, -36, -11, 66, 4.6, 1.5, INK); rr(g, -38, -39, 48, 29, 2, '#B9C8CF'); rr(g, -38, -39, 48, 26, 2, '#F7FAFB'); rr(g, -38, -24, 48, 5, 0, k.bg); dot(g, -14, -29, 6.5, k.bg); pg(g, [-17, -30, -14, -33.6, -11, -30, -11, -26, -17, -26], '#FFFFFF');
     cab(g, k, 13, -34, 17, 19); body(g, k, 12, -17, 20, 8); rr(g, 30.5, -14.5, 3, 3.4, 1, '#FFF6C4'); wheel(g, -26, 6.2, a.roll); wheel(g, -12, 6.2, a.roll); wheel(g, 21, 6.2, a.roll);
   },
-  kaira(g, a) { // tutkimuskaira: pitkä ohut tanko ja laatikko kairasydämiä
+  kaira(g, a) { // tutkimuskaira: iso kankikasetti, pitkä ohut tanko ja laatikko kairasydämiä
     const k = KIT.kaira; rr(g, -31, -12, 50, 5, 2, INK); body(g, k, -33, -18, 24, 8); rr(g, -31, -25, 21, 8, 1.5, '#8D6A4B'); for (let i = 0; i < 3; i++) rr(g, -29.5, -23.6 + i * 2.3, 18, 1.5, 0.7, ['#C3CDD2', '#E8957A', '#C3CDD2'][i]);
-    cab(g, k, -8, -33, 14, 17); body(g, k, -8, -17, 25, 8); cyl(g, 8, -14, 15, a.work ? -25 : -18, 2.2); boom(g, k, 4.6, 12, -15, 17, a.work ? -29 : -20); const y = a.work ? -29 : -20, x0 = a.work ? 0 : -14;
-    const f = a.work ? (a.t * 0.8) % 1 : 0; feed(g, k, x0 + 8, y + 2.4, 30, f); if (a.work) ln(g, '#EDF3F5', 1.8, x0 + 20 + f * 12, y, a.work ? 46 : x0 + 38, y);
+    cab(g, k, -8, -33, 14, 17); body(g, k, -8, -17, 25, 8); cyl(g, 8, -14, 15, a.work ? -25 : -18, 2.2); boom(g, k, 4.6, 12, -15, 17, a.work ? -29 : -20); const y = a.work ? -29 : -20, x0 = 0;
+    const f = a.work ? (a.t * 0.8) % 1 : 0; feed(g, k, x0 + 8, y + 2.4, 30, f); drum(g, k, 10, y - 8.6, 25, a.work ? Math.floor(a.p * 12) + Math.min(1, (a.p * 12 % 1) * 4) : 0); if (a.work) ln(g, '#EDF3F5', 1.8, x0 + 20 + f * 12, y, a.work ? 46 : x0 + 38, y);
     if (a.work) { for (let i = 0; i < 3; i++) ln(g, STEELD, 1.2, 38 + i * 3, y - 1.6 + ((a.t * 20 + i) % 3), 40 + i * 3, y + 1); miner(g, 26, 0, { arm: -4 + Math.sin(a.t * 4), hat: '#FFC21F' }); }
     wheel(g, -21, 6.4, a.roll); wheel(g, 6, 6.4, a.roll);
   },
