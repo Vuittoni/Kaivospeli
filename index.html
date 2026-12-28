@@ -156,7 +156,7 @@ button:focus-visible,canvas:focus-visible{outline:3px solid #fff;outline-offset:
     <nav id="bar" aria-label="Valikot"></nav>
     <div id="toast" role="status"></div>
   </div>
-  <div id="title"><h1>Kaivospomo</h1><p>Johda kaivosta pinnalta kultasuoneen.</p><span id="where"></span><button class="big" id="start">Aloita</button><button class="big two" id="pick">Valitse kaivos</button><small id="ver">Versio 1.10, 28.12.2026</small></div>
+  <div id="title"><h1>Kaivospomo</h1><p>Johda kaivosta pinnalta kultasuoneen.</p><span id="where"></span><button class="big" id="start">Aloita</button><button class="big two" id="pick">Valitse kaivos</button><small id="ver">Versio 1.11, 28.12.2026</small></div>
   <div id="modal" role="dialog" aria-modal="true" aria-label="Asetukset"></div>
 </div>
 <div id="over" aria-hidden="true"><div id="hand"></div></div>
@@ -256,8 +256,11 @@ const Sim = (() => {
   /* Lujitus: 1 = työturvapultit (poraus ja asennus), 2 = turvaruiskubetoni. Ruiskubetoni kovettuu noin tunnin ennen seuraavaa porausta, pelissä CURE sekuntia. */
   const CURE = 26, cureT = (g) => CURE * (g.tech.bolt ? 0.7 : 1);
   /* Maanalainen konehalli ajotunnelin mutkassa kerrosten k − 1 ja k välissä. Vapaat koneet jäävät sinne, ja paineovet suojaavat ne räjäytyksiltä. */
+  /* Varastohalli tasolla 1: maanalaisen koneen voi ostaa vasta, kun sille on louhittu paikka. Aloituskalusto mahtuu pihan korjaamoon.
+     g.base = valmiit halliosat, g.baseDig = louhinnan eteneminen. Halli on ajotunnelin solmussa 2 eli tason 1 liittymässä. */
+  const BASE_CAP = 14, BASE_COST = [500, 12000], BASE_T = 26, BASE_N = 2, HOME = 7, YARDERS = { rekka: 1, huolto: 1 };
   const HALL_CAP = 6, HALL_T = 22, hallN = (k) => 2 * k - 1;
-  const MASTER = 22000, BUCKET = 32.5, STOPE_T = 900, GROUP = 0.15, YARD = 2, SPACE = 62;
+  const MASTER = 22000, BUCKET = 32.5, STOPE_T = 900, GROUP = 0.15, YARD = 1, SPACE = 62;
   /* Nostokuilu: hinta tasoittain, kapan koko t, bunkkerin koko t */
   const SHAFT = [0, 6000, 9000, 15000, 28000, 55000, 110000, 500000, 1200000], SKIP = 60, BIN = 320, HOIST_V = 170;
   /* Levennys: vinotunneli taso kerrallaan. Leveässä perässä katkosta tulee enemmän tonneja. */
@@ -324,6 +327,7 @@ const Sim = (() => {
     { t: 'Lähetä lastauskone', h: 'Se kuormaa malmin, ja dumpperit ajavat sen murskalle.', r: 60, ok: (g) => g.st.tons >= 40, at: 'heading' },
     { t: 'Rusnaa perä', h: 'Kaivinkone raapii irtokivet katosta ja seinistä, jotta perässä on turvallista jatkaa.', r: 70, ok: (g) => g.st.rusna >= 1 || g.st.bolt >= 1, at: 'heading' },
     { t: 'Lujita perä', h: 'Lujittajat asentavat työturvapultit, ja uusi katko voi alkaa.', r: 80, ok: (g) => g.st.bolt >= 1, at: 'heading' },
+    { t: 'Louhi varastohalli koneille', h: 'Uudelle koneelle pitää olla paikka maan alla. Avaa Koneet.', r: 150, ok: (g) => g.base >= 1, at: 'koneet', kind: 'base' },
     { t: 'Osta kolmas dumpperi', h: 'Katkosta tulee noin 300 tonnia ajettavaa. Avaa Koneet.', r: 200, ok: (g) => count(g, 'dump') >= 3, at: 'dump' },
     { t: 'Avaa taso 2 ja kuparimalmi', h: 'Vieritä alas ja avaa seuraava taso.', r: 250, ok: (g) => g.lv[2].open, at: 'level' },
     { t: 'Räjäytä kaksi perää yhtä aikaa', h: 'Paina toinen punainen merkki ennen räjähdystä, tai käytä Räjäytä kaikki -nappia: +15 % arvoa.', r: 400, ok: (g) => g.st.group >= 2, at: null },
@@ -406,7 +410,7 @@ const Sim = (() => {
   const market = () => ({ m: Array(NL + 1).fill(1), to: Array(NL + 1).fill(1), left: Array.from({ length: NL + 1 }, () => 20 + Math.random() * 40), hot: Array(NL + 1).fill(0), h: Array.from({ length: NL + 1 }, () => [1]), t: 0 });
   function create(id = 'kuusi', diff = 1, perk = {}) {
     const g = {
-      v: 17, halls: [], hallDig: null, bz: null, land: {}, pit: null, yard2: null, yr: -FIRST_S[id] * SEASON, sn: FIRST_S[id], mk: market(), lab: false, study: null, tech: {}, perk, gate: {}, gateT: 0, tent: 0, cont: 1, tank: 1, keeper: false, grade: 0, store: { bits: [36, 0, 0], emu: 2400 }, po: { bits: [0, 0, 0], emu: 0 }, van: { st: 'away', t: 0, x: 1750, bits: [0, 0, 0], emu: 0 }, fill: false, mill: false, map: id, diff, yard: yard(), wide: 0, widen: 0, care: false, wave: 260, shaft: shaft(), seed: Math.floor(Math.random() * 1000) / 10, money: 400 + 1500 * (perk.start || 0), time: 0, uid: 1, units: [], lv: [null, ...Array.from({ length: NL }, heading), ...Array.from({ length: NL }, west)],
+      v: 18, base: 0, baseDig: 0, halls: [], hallDig: null, bz: null, land: {}, pit: null, yard2: null, yr: -FIRST_S[id] * SEASON, sn: FIRST_S[id], mk: market(), lab: false, study: null, tech: {}, perk, gate: {}, gateT: 0, tent: 0, cont: 1, tank: 1, keeper: false, grade: 0, store: { bits: [36, 0, 0], emu: 2400 }, po: { bits: [0, 0, 0], emu: 0 }, van: { st: 'away', t: 0, x: 1750, bits: [0, 0, 0], emu: 0 }, fill: false, mill: false, map: id, diff, yard: yard(), wide: 0, widen: 0, care: false, wave: 260, shaft: shaft(), seed: Math.floor(Math.random() * 1000) / 10, money: 400 + 1500 * (perk.start || 0), time: 0, uid: 1, units: [], lv: [null, ...Array.from({ length: NL }, heading), ...Array.from({ length: NL }, west)],
       up: { rekka: 0, huolto: 0, pumppu: 0, fan: 0, crush: 0, ramp: 0, yard: 0, pump: 0, mill: 0, power: 0, water: 0, cool: 0 }, net: { p: 1, w: 1, air: 99, pd: 0, wd: 0, ad: 0 }, master: false,
       mission: 0, order: null, orderIn: 0, queue: [], seq: 1,
       st: { drill: 0, charge: 0, blasts: 0, bolt: 0, tons: 0, group: 0, stopes: 0, orders: 0, earned: 0, m: 0, inj: 0, kg: 0, hoist: 0, serv: 0, fixed: 0, caves: 0, seas: 0, waste: 0, cores: 0, fill: 0, lots: 0, bits: 0, emu: 0, gear: 0, fields: 0, pit: 0, fines: 0, rusna: 0, gens: 0, kits: 0, saved: 0, hits: 0 }, ev: []
@@ -427,8 +431,8 @@ const Sim = (() => {
   function order(g, k, free) { if (k === 'emu') g.po.emu += free || LOT.emu; else g.po.bits[free ? 0 : g.grade] += free || LOT.bits; if (g.van.st === 'away') g.van.t = Math.min(g.van.t || 5, 5); }
 
   /* k kertoo, missä kone on: yard = piha, node = ohituspaikka, block = kahden ohituspaikan väli, zone = perän viimeinen osuus */
-  const unitState = (id, type) => ({ id, type, k: 'yard', f: 0, x: SHOP_X, s: 0, nd: 0, bk: 0, vd: 1, w: 0, wb: -1, hold: false, cut: false, dir: -1, job: 0, st: 'idle', load: 0, val: 0, ore: 0, from: 0, t: 0, ph: 0, moving: false, inside: false, parked: false, cond: 1, due: false, broken: 0, fill: false, sup: supCap(type), bg: 0, mk: 1,
-    ...(type === 'rekka' ? { k: 'road', x: 1750, t: 1, what: '', by: null, yd: 0 } : type === 'huolto' ? { k: 'quad', lane: 'yard', x: SHOP_X + 76 } : {}) });
+  const unitState = (id, type) => ({ id, type, k: 'yard', f: 0, x: SHOP_X, s: 0, nd: 0, bk: 0, vd: 1, w: 0, wb: -1, hold: false, cut: false, dir: -1, job: 0, st: 'idle', load: 0, val: 0, ore: 0, from: 0, t: 0, ph: 0, moving: false, inside: true, parked: false, cond: 1, due: false, broken: 0, fill: false, sup: supCap(type), bg: 0, mk: 1,
+    ...(type === 'rekka' ? { k: 'road', x: 1750, t: 1, what: '', by: null, yd: 0 } : type === 'huolto' ? { k: 'quad', lane: 'yard', x: SHOP_X + 76, inside: false } : type === 'rekka' ? { inside: false } : {}) });
   function addUnit(g, type) { if (TYPES[type].pit) { const u = { id: g.uid++, type, st: 'idle', j: 0, s: -40, dir: 1, job: 0, load: 0, l: 1, t: 0, moving: false, gen: newGen(g), age: 0, kit: 0, next: '' }; g.pit.units.push(u); return u; } const u = unitState(g.uid++, type); if (WORKERS.includes(type)) Object.assign(u, { gen: newGen(g), age: 0, kit: 0, next: '' }); u.sup = supCap(type, u); g.units.push(u); return u; }
   /* ---- Mallit ja ikä ----
      rq = malli, jolla taso l kulkee täyttä vauhtia. Uusi kone ostetaan valmiiksi siinä mallissa, jota syvin taso tarvitsee. */
@@ -448,6 +452,7 @@ const Sim = (() => {
   const index = (g) => Math.pow(LV[bottom(g)].price / LV[1].price, 0.85);
   const millCost = (g) => Math.round(45 * index(g));
   const count = (g, t) => (TYPES[t].pit ? (g.pit ? g.pit.units : []) : g.units).reduce((n, u) => n + (u.type === t), 0);
+  const places = (g) => HOME + g.base * BASE_CAP + g.halls.length * HALL_CAP, used = (g) => g.units.reduce((n, u) => n + !YARDERS[u.type], 0);
   const canInj = (g) => g.units.some((u) => u.type === 'jumbo' && u.inj); // onko yhdessäkään jumbossa tankokasetit pitkiä reikiä varten
   const canGrout = (g) => canInj(g) && count(g, 'injek') > 0;
   const canSpray = (g) => count(g, 'ruisku') > 0 && count(g, 'betoni') > 0; // ruiskubetonointiin tarvitaan robotti ja betoniauto
@@ -506,7 +511,7 @@ const Sim = (() => {
     if (kind === 'unit') {
       if ((key === 'pora' || key === 'ruisku' || key === 'betoni' || key === 'pumppu' || key === 'kaira') && !g.lv[2].open) return { cost: unitCost(g, key), why: 'Avaa ensin taso 2' };
       if (TYPES[key].pit && !g.pit) return { cost: unitCost(g, key), why: 'Osta ensin avolouhosalue' };
-      return count(g, key) >= (key === 'rekka' && g.land.yard ? 12 : TYPES[key].max) ? { max: true } : { cost: unitCost(g, key) };
+      return count(g, key) >= (key === 'rekka' && g.land.yard ? 12 : TYPES[key].max) ? { max: true } : { cost: unitCost(g, key), why: !TYPES[key].pit && !YARDERS[key] && used(g) >= places(g) ? (g.baseDig ? 'Varastohalli on vielä kesken' : g.base < 2 ? 'Louhi ensin varastohalli koneelle' : 'Louhi ensin konehalli koneelle') : undefined };
     }
     if (kind === 'gen' || kind === 'over') {
       const u = machine(g, key), up = kind === 'gen'; if (!u || (up && u.gen > 3)) return { max: true }; const cost = up ? genCost(g, u) : overCost(g, u);
@@ -522,6 +527,7 @@ const Sim = (() => {
       const n = g.shaft.depth + 1; if (n > (g.land.deep ? NL : DEEP)) return { max: true }; const cost = SHAFT[n];
       return !g.lv[3].open ? { cost, why: 'Avaa ensin taso 3' } : g.shaft.dig ? { cost, why: `Kuilua louhitaan tasolle ${n}` } : !g.lv[n].open ? { cost, why: `Avaa ensin taso ${n}` } : { cost };
     }
+    if (kind === 'base') return g.base >= BASE_COST.length ? { max: true } : { cost: tens(off(g) * BASE_COST[g.base]), why: g.baseDig ? 'Varastohallia louhitaan' : undefined };
     if (kind === 'hall') { const m = (() => { let d = 1; for (let l = 2; l <= NL; l++) if (g.lv[l].open) d = l; return d; })(), k = [2, 4, 6, 8, 1, 3, 5, 7].find((i) => i <= m && !g.halls.includes(i) && !(g.hallDig && g.hallDig.k === i)), cost = Math.round(1300 * index(g) * (1 + 0.6 * g.halls.length) / 50) * 50; return g.halls.length > 3 ? { max: true } : { cost, why: g.hallDig ? 'Hallia louhitaan' : !k || (k < 2 && m > 1) ? 'Avaa ensin syvempi taso' : undefined, k }; }
     if (kind === 'hoist') return g.shaft.up >= 8 ? { max: true } : { cost: Math.round(3000 * Math.pow(1.9, g.shaft.up) / 100) * 100, why: g.shaft.depth ? undefined : 'Louhi ensin nostokuilu' };
     if (kind === 'wide') {
@@ -578,6 +584,7 @@ const Sim = (() => {
     else if (kind === 'shaft') { g.shaft.dig = 0.001; g.ev.push({ e: 'shaft', l: g.shaft.depth + 1 }); }
     else if (kind === 'hoist') g.shaft.up++;
     else if (kind === 'hall') g.hallDig = { k: o.k, p: 0 };
+    else if (kind === 'base') g.baseDig = 0.001;
     else if (kind === 'wide') g.widen = 0.001;
     else if (kind === 'drift') g.lv[key].widen = 0.001;
     else if (kind === 'care') g.care = true;
@@ -721,8 +728,9 @@ const Sim = (() => {
   }
   /* Lähin halli, jossa on tilaa ja joka on lähempänä kuin pinta */
   function hallFor(g, u, safe) {
-    if (!g.halls.length || u.k === 'yard' || u.k === 'road') return 0; const w = where(u), s0 = w.lane === 'ramp' ? w.s : S[base(w.f)]; let best = 0, bd = s0 + (w.lane === 'drift' ? 0 : -40);
-    for (const k of g.halls) { const n = hallN(k), d = Math.abs(NS[n] - s0); if (d < bd && g.units.filter((o) => o !== u && o.hl === n).length < HALL_CAP) { bd = d; best = n; } } return best;
+    const bay = g.base && !(g.bz && u.k === 'yard') && g.units.filter((o) => o !== u && o.hl === BASE_N).length < g.base * BASE_CAP ? BASE_N : 0;
+    if (u.k === 'yard') return bay; if (!g.halls.length && !bay || u.k === 'road') return 0; const w = where(u), s0 = w.lane === 'ramp' ? w.s : S[base(w.f)]; let best = 0, bd = s0 + (w.lane === 'drift' ? 0 : -40);
+    for (const k of g.halls) { const n = hallN(k), d = Math.abs(NS[n] - s0); if (d < bd && g.units.filter((o) => o !== u && o.hl === n).length < HALL_CAP) { bd = d; best = n; } } return best || (bay && s0 >= NS[BASE_N] - 1 ? bay : 0);
   }
   const busyCut = (g, u) => g.units.some((o) => o !== u && o.k === 'cut' && base(o.f) === base(u.from));
   function flee(g, u) { if (u.type === 'lasta' && u.load) { g.lv[u.job].tons += u.load; u.load = 0; } u.st = 'flee'; u.t = 0; u.zt = 0; u.hl = hallFor(g, u); u.rf = u.hl ? 0 : refuge(g, u); }
@@ -779,7 +787,7 @@ const Sim = (() => {
     u.vel = Math.min(top, (was ? u.vel || 0 : 0) + ACC * dt); let d = u.vel * dt; u.moving = false; u.hold = false; u.wb = -1;
     const walk = (goal, brake) => { const r = goal - u.x; if (brake) d = Math.min(d, Math.max(7, Math.sqrt(2 * ACC * Math.abs(r))) * dt); const m = Math.min(Math.abs(r), d); u.x = Math.abs(r) <= d ? goal : u.x + Math.sign(r) * d; d -= m; if (m > 0.01) { u.moving = true; u.dir = Math.sign(r); } return u.x === goal; };
     for (let i = 0; i < 6 && d > 1e-6; i++) {
-      if (u.k === 'yard') { if (f === 0) return walk(x, true); if (closed(g, u)) { if (u.x < MX + 60) walk(MX + 60); return false; } if (!walk(MX)) return false; reach(g, u, 0); }
+      if (u.k === 'yard') { if (f === 0 && !(u.hl && x === null)) return walk(x, true); if (closed(g, u)) { if (u.x < MX + 60) walk(MX + 60); return false; } const x0 = u.x, a = Math.max(-1e9, ...g.units.map((o) => o !== u && o.k === 'yard' && !o.inside && !o.broken && g.time - (o.qd ?? -9) < 0.5 && (o.x < u.x || (o.x === u.x && o.id < u.id)) ? o.x + 70 : -1e9)); if (a >= u.x) { u.hold = false; return false; } u.qd = g.time; const ok = walk(Math.max(MX, a)); if (u.x !== x0) u.inside = false; if (!ok || a > MX) return false; reach(g, u, 0); } // pihalta lähdetään jonossa, eivätkä koneet aja toistensa päälle
       else if (u.k === 'cut') { if (u.cut) return walk(TIP_X, true); if (closed(g, u) && !danger(g, u.f) && base(u.f) <= g.bz.max) return false; if (!walk(JX)) return false; reach(g, u, 2 * base(u.f)); }
       else if (u.k === 'zone') { if (u.f === f && x !== null) return walk(x, true); const h = g.lv[u.f]; if (!h.nodes.length && closed(g, u) && !danger(g, u.f) && base(u.f) <= g.bz.max) return false; if (!walk(lastX(h))) return false; reach(g, u, loadNode(g, u.f)); }
       else if (u.k === 'node') {
@@ -874,6 +882,10 @@ const Sim = (() => {
         const l = u.k === 'zone' ? u.f : u.k === 'node' && u.nd >= 1000 ? Math.floor(u.nd / 1000) : u.k === 'block' && u.bk >= 100 ? Math.floor(u.bk / 100) : u.k === 'quad' && u.lane === 'drift' ? u.f : 0; if (l) u.x += D(l); else if (u.k === 'node' && u.nd) u.x = JX;
       }
       g.v = 17;
+    }
+    if (g.v < 18) { // varastohalli: nykyisille koneille on paikat valmiina, ja alkuun tuli yksi uusi tehtävä
+      g.baseDig = 0; g.base = Math.min(2, Math.max(g.lv[2].open ? 1 : 0, Math.ceil((used(g) - HOME - g.halls.length * HALL_CAP) / BASE_CAP)));
+      const d = {}; for (const i in g.md || {}) d[+i + (+i > 5)] = 1; if (g.base) d[6] = 1; g.md = d; g.mission += g.mission > 5; while (g.md[g.mission]) g.mission++; g.v = 18;
     }
     // lujitus on nyt pultit tai ruiskubetoni
     return g;
@@ -1425,6 +1437,7 @@ const Sim = (() => {
       if (best) { best.job = l; best.st = 'go'; if (!best.hall) best.hl = 0; h.aid = best.id; }
     }
     for (let l = 1; l <= HL; l++) tickHeading(g, l, dt);
+    if (g.baseDig && (g.baseDig += dt / BASE_T) >= 1) { g.baseDig = 0; g.base++; g.ev.push({ e: 'base' }); }
     if (g.hallDig && (g.hallDig.p += dt / HALL_T) >= 1) { g.halls.push(g.hallDig.k); g.ev.push({ e: 'hall', k: g.hallDig.k }); g.hallDig = null; }
     let slot = 0;
     for (const u of g.units) {
@@ -1452,7 +1465,7 @@ const Sim = (() => {
         if (u.due || low(g, u)) u.hl = 0; else if (!u.hl) u.hl = hallFor(g, u);
         if (u.hl) { if (drive(g, u, 0, null, dt) && u.k === 'node' && u.nd === u.hl) { u.hall = u.hl; u.inside = u.parked = true; u.moving = u.hold = false; } continue; }
         if (!u.due && low(g, u)) { u.st = 'fetch'; u.t = 0; u.dry = 0; continue; }
-        /* Vapaa kone ajaa aina ylös. Neljä mahtuu pihalle, loput menevät korjaamohalliin. */
+        /* Vapaa kone ajaa aina ylös. Yksi seisoo korjaamon edessä, loput menevät sisään. Varastohallin valmistuttua kaikki pysäköivät sinne. */
         const i = u.due ? YARD : slot++, x = i < YARD ? SHOP_X + 4 + i * 40 : SHOP_X - 5;
         u.parked = drive(g, u, 0, x, dt); u.inside = u.parked && i >= YARD; if (u.parked) u.dir = 1;
       }
@@ -1477,7 +1490,7 @@ const Sim = (() => {
     if (m) for (const i of goals(g)) { const q = MISSIONS[i]; if (!q.ok(g)) continue; g.money += q.r; g.st.earned += q.r; g.md = g.md || {}; g.md[i] = 1; g.ev.push({ e: 'mission', r: q.r, t: q.t }); const was = g.mission; while (g.md[g.mission]) delete g.md[g.mission++]; if (was < 8 && g.mission >= 8) g.orderIn = 20; break; }
   }
 
-  return { canSpray, canInj, canGrout, HALL_CAP, hallN, cureT, MODELS, KITS, HARD, HOT, POP_T, rq, miss, vim, avail, newGen, machines, machine, genCost, overCost, kitCost, yours, asks, pull, choose, boltCost, grout, chill, chillCost, danger, inZone, closed, blastWhy, arm, armAll, armed, goals, FIRST_S, HL, base, heads, NET, stale, limitM, LAND, YD, gate, season, SEASON, DEEP, PIT, FIELD, BENCH, bx, by, bl, pitPos, pitX, pitS, pgrade, shock, fieldCost, fieldWhy, pitPick, pitPress, pitClear, pitPile, kiviCap, pace, waiting, TECH, PERKS, PERK_C, REP, GATES, repFor, today, openAll, TENT_X, STORE_X, EMU_X, BITS, LOT, CONT, TANK, BOOM_S, supCap, supMin, low, bitsIn, bitCap, emuCap, coming, lotCost, VOID_T, MILL_X, millCost, millRate, conCap, coreCost, core, pick, survey, turn, MAPS, DIFF, ORE_X, WASTE_X, LOAD_X, SERVE, RISKY, WORKERS, WIDE_T, MX, BY, crushRate, hopCap, pileCap, roadCap, isWide, worn, serveCost, blockade, where, bottom, fallRate, haz, deep, TIP_X, SHAFT, BIN, skipCap, skip, wet, JX, RX, SURF, GAP, FACE0, PPM, NL, CRUSH_X, SHOP_X, FY, S, LV, TYPES, INFRA, MISSIONS, GROUP, BUCKET, rampPos, NS, clear, inside, onRamp, migrate, create, tick, press, buy, offer, count, free, unit, need, spot, face, length, pile, lastX, cap, price, nextLevel, share, rich, rockQ, plan };
+  return { places, used, BASE_CAP, BASE_N, canSpray, canInj, canGrout, HALL_CAP, hallN, cureT, MODELS, KITS, HARD, HOT, POP_T, rq, miss, vim, avail, newGen, machines, machine, genCost, overCost, kitCost, yours, asks, pull, choose, boltCost, grout, chill, chillCost, danger, inZone, closed, blastWhy, arm, armAll, armed, goals, FIRST_S, HL, base, heads, NET, stale, limitM, LAND, YD, gate, season, SEASON, DEEP, PIT, FIELD, BENCH, bx, by, bl, pitPos, pitX, pitS, pgrade, shock, fieldCost, fieldWhy, pitPick, pitPress, pitClear, pitPile, kiviCap, pace, waiting, TECH, PERKS, PERK_C, REP, GATES, repFor, today, openAll, TENT_X, STORE_X, EMU_X, BITS, LOT, CONT, TANK, BOOM_S, supCap, supMin, low, bitsIn, bitCap, emuCap, coming, lotCost, VOID_T, MILL_X, millCost, millRate, conCap, coreCost, core, pick, survey, turn, MAPS, DIFF, ORE_X, WASTE_X, LOAD_X, SERVE, RISKY, WORKERS, WIDE_T, MX, BY, crushRate, hopCap, pileCap, roadCap, isWide, worn, serveCost, blockade, where, bottom, fallRate, haz, deep, TIP_X, SHAFT, BIN, skipCap, skip, wet, JX, RX, SURF, GAP, FACE0, PPM, NL, CRUSH_X, SHOP_X, FY, S, LV, TYPES, INFRA, MISSIONS, GROUP, BUCKET, rampPos, NS, clear, inside, onRamp, migrate, create, tick, press, buy, offer, count, free, unit, need, spot, face, length, pile, lastX, cap, price, nextLevel, share, rich, rockQ, plan };
 })();
 
 /* Kaivospomo – piirtäjät. Kaikki grafiikka syntyy koodista. Koneiden origo on maassa koneen keskellä, nokka oikealle. */
@@ -2298,6 +2311,27 @@ const Scene = (() => {
     /* köydet ja kappa */
     if (s.depth) { const y = SURF + s.y; ln(g, '#D7DEE1', 1.3, HX - 4, SURF - 108, HX - 4, y - 24); ln(g, '#D7DEE1', 1.3, HX + 4, SURF - 108, HX + 4, y - 24); if (s.load) for (let i = 0; i < 4; i++) chunk(g, HX - 7 + i * 4.8, y - 23 - (i % 2) * 2, 4, ORE[s.l], i + 2); rr(g, HX - 11, y - 24, 22, 26, 2.5, '#8A1B0F'); rr(g, HX - 11, y - 24, 22, 23, 2.5, '#D9432D'); rr(g, HX - 11, y - 24, 22, 3, 1.5, '#FFA08F'); rr(g, HX - 7, y - 16, 14, 10, 1.5, '#F7FAFB'); g.fillStyle = INK; g.font = '700 8px Rubik'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(Math.round(s.load) || '', HX, y - 10.5); }
   }
+  /* Varastohalli tason 1 vasemmalla puolella: ensimmäinen osa ajotunnelin alla, toinen kuilun takana */
+  const BAYS = [[-44, 84], [-198, -92]];
+  function baseRoom(g, sim, t) {
+    const n = sim.base + (sim.baseDig > 0), y = FY(1); if (!n || VL > JX || VR < -220) return; const p = sim.baseDig, dig = p > 0;
+    const L = !dig ? BAYS[n - 1][0] : n === 1 ? JX - 30 - (JX - 30 - BAYS[0][0]) * p : BAYS[0][0] - (BAYS[0][0] - BAYS[1][0]) * p, P = L < JX - 105 ? [L, y + 1, L, y - 34, L + 8, y - 41, JX - 105, y - 41, JX - 4, y - 5, JX - 4, y + 1] : [L, y + 1, L, y - 5 - (JX - 4 - L) * 0.35, JX - 4, y - 5, JX - 4, y + 1];
+    pg(g, P); g.lineWidth = 7; g.lineJoin = 'round'; g.strokeStyle = '#1B1218'; g.save(); g.beginPath(); g.rect(-320, y - 60, JX - 72 + 320, 80); g.clip(); pg(g, P); g.stroke(); g.restore(); pg(g, P, '#6B5147');
+    g.save(); pg(g, P); g.clip(); g.fillStyle = '#7C6054'; g.fillRect(L, y - 28, JX - L, 16); g.fillStyle = '#5A443D'; g.fillRect(L, y - 12, JX - L, 14); g.fillStyle = '#33252B'; g.fillRect(L, y - 3.4, JX - L, 6);
+    for (let i = 0; i < n - dig; i++) { const [a, b] = BAYS[i]; g.fillStyle = '#4A5F6B'; g.fillRect(a + 3, y - 33, b - a - 6, 30); g.fillStyle = '#3F525D'; for (let x = a + 12; x < b - 4; x += 18) g.fillRect(x, y - 33, 2, 30); g.fillStyle = '#566470'; g.fillRect(a, y - 5, b - a, 6); g.fillStyle = '#E8C531'; for (let x = a + 6; x < b; x += 32) g.fillRect(x, y - 4.4, 1.6, 4.4); }
+    g.restore();
+    for (let i = 0; i < n - dig; i++) for (const x of [BAYS[i][0] + 30, BAYS[i][1] - 30]) { dot(g, x, y - 36.4, 2, '#EAF7FF'); light(g, x, y - 26, 40, 0.42); }
+    if (dig) { light(g, L + 16, y - 20, 46, 0.55); miner(g, L + 14, y - 1, { arm: Math.sin(t * 8) * 3, flip: true, hat: '#FFC21F' }); if (L < JX - 60) miner(g, L + 32, y - 1, { arm: Math.sin(t * 6 + 1) * 3, flip: true }); }
+  }
+  /* Halliin ajavat ja siellä seisovat koneet: neljä edessä ja neljä takana kummassakin osassa, loput näkyvät luvussa */
+  const slotAt = {}; let slotT = 0;
+  function basePark(g, sim, t) {
+    const y = FY(1), dt = Math.min(0.1, Math.max(0, t - slotT)); slotT = t; const U = sim.units.filter((u) => u.hall === Sim.BASE_N), on = new Set(U.map((u) => u.id)); for (const id in slotAt) if (!on.has(+id)) delete slotAt[id]; if (VL > JX || !sim.base) return;
+    const seat = (i) => { const [a, b] = BAYS[Math.floor(i / 8) % 2], k = i % 8, back = k > 3; return { x: b - 17 - (k % 4) * (b - a - 32) / 3.2 - (back ? 9 : 0), back }; };
+    const L = U.slice(0, 8 * sim.base).map((u, i) => { const q = seat(i), v = slotAt[u.id] = slotAt[u.id] ?? (t > 1 && u.w > sim.time - 2 ? JX : q.x), d = q.x - v; slotAt[u.id] = Math.abs(d) < 42 * dt ? q.x : v + Math.sign(d) * 42 * dt; return { u, x: slotAt[u.id], back: q.back, go: Math.abs(d) > 1 }; }).sort((a, b) => b.back - a.back);
+    for (const { u, x, back, go } of L) { const near = Math.max(0, Math.min(1, (x - 84) / (JX - 84))), z = (back ? 0.36 : 0.43) + (1 - (back ? 0.36 : 0.43)) * near; g.save(); g.translate(x, y - (back ? 8 : 1) * (1 - near)); g.scale(go ? -z : z, z); DRAW[u.type](g, { t: 0, roll: go ? x / 6 : 0, work: 0, p: 0, load: 0, tip: 0, mk: u.mk, gen: u.gen, kit: u.kit, inj: u.inj, side: u.side }); g.restore(); }
+    const [a, b] = BAYS[0]; rr(g, a + 22, y - 39.6, 84, 10.6, 3, INK); g.fillStyle = '#FFFFFF'; g.font = '700 7.6px Rubik'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(`VARASTOHALLI ${U.length}/${sim.base * Sim.BASE_CAP}`, a + 64, y - 34);
+  }
   /* Maanalainen konehalli kuilun takana, yhdystunneli lähtee ajotunnelin mutkasta */
   function halls(g, sim, t) {
     if (VL > 0) return; const all = [...(sim.halls || []).map((k) => [k, 1]), ...(sim.hallDig ? [[sim.hallDig.k, sim.hallDig.p]] : [])];
@@ -2376,7 +2410,7 @@ const Scene = (() => {
     const y = FY(l); g.save(); g.setLineDash([9, 8]); g.lineDashOffset = -t * 6; g.lineWidth = 2.4; g.strokeStyle = 'rgba(255,240,230,.5)'; rr(g, JX - 6, y - H, 212, H, 9); g.stroke(); g.restore();
     ore(g, sim, l, 346, 460, y - H - 8, y + 8, 320);
   }
-  return { halls, depot, depotFront, box, bit, LOOK, look, seasonOf, mirror, pit, pitLabels, bubble, tall, sea, yard, yardLabels, HX, view, layer, sprites, drift, flood, shaftBack, tower, muck, locked, light, smoke, H };
+  return { baseRoom, basePark, halls, depot, depotFront, box, bit, LOOK, look, seasonOf, mirror, pit, pitLabels, bubble, tall, sea, yard, yardLabels, HX, view, layer, sprites, drift, flood, shaftBack, tower, muck, locked, light, smoke, H };
 })();
 
 /* Kaivospomo – pelinäkymä: silmukka, kamera, ohjaus, valikot. */
@@ -2463,7 +2497,7 @@ const skyY = () => wide ? 26 : -30, minY = () => wide ? 0 : -70;
 const lowest = () => FY(Sim.nextLevel(sim) || deepest()) + 30, maxY = () => Math.max(skyY(), lowest() - (H - BAR));
 const far = () => { let f = 0; for (let l = 1; l <= NL; l++) if (sim.lv[l].open) f = Math.max(f, Sim.face(sim.lv[l])); return f; }, farWest = () => { let f = 0; for (let l = NL + 1; l <= HL; l++) if (sim.lv[l].open) f = Math.max(f, Sim.face(sim.lv[l])); return f ? 2 * JX - f : 0; };
 /* Nostokuilu on vinotunnelin vasemmalla puolella, joten sen kanssa näkymä yltää kauemmas vasemmalle */
-const hasShaft = () => sim.shaft.depth > 0 || sim.shaft.dig > 0, leftSide = () => hasShaft() || sim.halls.length > 0 || !!sim.hallDig || sim.lab || !!sim.land.pit || westOpen(), leftEnd = () => Math.min(leftSide() ? (sim.halls.length || sim.hallDig ? -232 : -175) : 0, sim.land.pit ? Sim.PIT.TOWN - 190 : 0, farWest() ? farWest() - 120 : 0), minX = () => Math.min(0, OX / S + leftEnd()), home = () => hasShaft() && !wide ? -104 : 0;
+const hasShaft = () => sim.shaft.depth > 0 || sim.shaft.dig > 0, leftSide = () => hasShaft() || sim.base > 1 || (sim.base === 1 && sim.baseDig > 0) || sim.halls.length > 0 || !!sim.hallDig || sim.lab || !!sim.land.pit || westOpen(), leftEnd = () => Math.min(leftSide() ? (sim.halls.length || sim.hallDig ? -232 : -175) : 0, sim.base || sim.baseDig ? -64 : 0, sim.land.pit ? Sim.PIT.TOWN - 190 : 0, farWest() ? farWest() - 120 : 0), minX = () => Math.min(0, OX / S + leftEnd()), home = () => hasShaft() && !wide ? -104 : 0;
 /* Ruudun oikea reuna, johon asti merkit ja tekstit näkyvät: leveällä ruudulla sivupalkki ja avoin valikko vievät tilaa */
 const edge = () => vw - (wide ? (sheet ? 446 : 82) * U : 0);
 const maxX = () => Math.max(0, Math.max(far() + 110, sim.land.yard ? 1760 : sim.mill ? 1235 : 1010) - (edge() - OX) / S); // piha ulottuu raakkukasan yli
@@ -2481,6 +2515,7 @@ function tile(i) {
 /* ---- Kuvakkeet koneista ---- */
 const icon = {};
 function makeIcons() {
+  { const c = document.createElement('canvas'); c.width = 208; c.height = 144; const q = c.getContext('2d'); q.scale(2.6, 2.6); pg(q, [2, 52, 2, 18, 12, 7, 68, 7, 78, 18, 78, 52], '#1B1218'); pg(q, [6, 49, 6, 20, 14, 11, 66, 11, 74, 20, 74, 49], '#6B5147'); q.fillStyle = '#4A5F6B'; q.fillRect(9, 20, 62, 27); q.fillStyle = '#33252B'; q.fillRect(6, 45, 68, 4); for (const [t, x] of [['dump', 24], ['jumbo', 55]]) { q.save(); q.translate(x, 46); q.scale(0.46, 0.46); DRAW[t](q, { t: 0, roll: 0, work: 0, mk: 2, p: 0, load: 0, ore: 2, tip: 0 }); q.restore(); } icon.halli = c.toDataURL(); }
   for (const t of [...Object.keys(DRAW), 'inj']) { const c = document.createElement('canvas'); c.width = 208; c.height = 144; const q = c.getContext('2d'); const z = t === 'rekka' ? 0.8 : t === 'huolto' ? 1.35 : TYPES[t] && TYPES[t].pit ? 0.78 : 1; q.scale(2.85 * z, 2.85 * z); q.translate(t === 'huolto' ? 27 : t === 'rekka' ? 45 : 34.5, 44 / z); DRAW[t === 'inj' ? 'jumbo' : t](q, { inj: t === 'inj', t: 0, roll: 0.3, work: 0, mk: 2, p: 0, load: t === 'dump' || t === 'lasta' || t === 'kivi' ? 0.9 : 0, ore: 2, tip: 0 }); icon[t] = c.toDataURL(); }
   const c = document.createElement('canvas'); c.width = 208; c.height = 144; const q = c.getContext('2d'); q.scale(3.6, 3.6); Scene.box(q, 5, 36, '#2F6FBF', 44, 20); Scene.box(q, 9, 16.4, '#C8402C', 36, 14); rr(q, 9, 19, 15, 15, 2, '#FFFFFF'); Scene.bit(q, 16.5, 27, 0.9); icon.varasto = c.toDataURL();
 }
@@ -2563,7 +2598,7 @@ function drawUnit(u, dt) {
   const lane = u.k === 'block' && u.vd < 0 && Sim.isWide(sim, u.bk) ? 1 : deep; v.ln = (v.ln || 0) + (lane - (v.ln || 0)) * Math.min(1, dt * 6); // ylös ajetaan leveän tunnelin takakaistaa
   const bay = parked(u), n = u.hold ? sim.units.filter((o) => o !== u && o.k === 'node' && o.nd === u.nd && (o.st === 'load' || o.st === 'pour' || (o.hold && (o.w < u.w || (o.w === u.w && o.id < u.id))))).length : 0;
   v.nx += ((bay ? (u.nd < 1000 && u.nd % 2 ? 4 + n * 9 : (-9 - n * 10) * SG(levelOf(u))) : u.hold ? (22 + n * 46) * SG(levelOf(u)) : 0) - v.nx) * Math.min(1, dt * 7); v.sc += ((bay ? (u.st === 'load' ? 0.9 : 0.8) : 1) - v.sc) * Math.min(1, dt * 7); v.born = Math.max(0, v.born - dt * 3);
-  const x = p.x + v.nx, y = p.y - (1 - v.sc) * 14 - v.ln * 8; if ((u.inside && (u.st === 'idle' || u.st === 'service')) || y < cy - 70 || y > cy + H + 50 || x < Vl - 90 || x > Vr + 90) return;
+  const x = p.x + v.nx, y = p.y - (1 - v.sc) * 14 - v.ln * 8; if ((u.inside && (u.st === 'idle' || u.st === 'service' || (u.k === 'yard' && u.st !== 'fetch' && u.st !== 'toserv'))) || y < cy - 70 || y > cy + H + 50 || x < Vl - 90 || x > Vr + 90) return;
   on.tip = v.tip; on.roll = v.roll; const bob = trav > 0.05 ? Math.sin(T * 26 + u.id) * 0.4 : 0;
   g.save(); g.translate(x, y + bob); g.rotate(v.a);
   if (!bay && u.k !== 'yard' && u.k !== 'road' && u.lane !== 'yard' && !u.broken) { g.globalCompositeOperation = 'lighter'; const s = Math.sign(v.sx), q = g.createLinearGradient(s * 24, 0, s * 92, 0); q.addColorStop(0, 'rgba(255,238,180,.3)'); q.addColorStop(1, 'rgba(255,238,180,0)'); pg(g, [s * 24, -13, s * 92, -30, s * 92, 0, s * 24, -7], q); g.globalCompositeOperation = 'source-over'; }
@@ -2681,7 +2716,7 @@ function draw(dt) {
   const heading = (l) => { const h = sim.lv[l]; Scene.mirror(g, l, () => { light0.sway = calm ? 0 : sway[l]; Scene.drift(g, sim, l, h, light0); Scene.muck(g, l, h); }); foreman(l, h, dt); };
   if (Vl < JX) for (let l = NL + 1; l <= HL; l++) if (sim.lv[l].open && seen(l)) heading(l);
   const back = (u) => u.hold || u.st === 'load' || u.k === 'road' || u.k === 'quad' || (u.k === 'block' && u.vd < 0 && Sim.isWide(sim, u.bk));
-  Scene.halls(g, sim, T); Scene.shaftBack(g, sim, T); Scene.tower(g, sim, T); if (cy < SURF + 20) { Scene.yard(g, sim, T, dt); Scene.depot(g, sim, T); }
+  Scene.baseRoom(g, sim, T); Scene.halls(g, sim, T); Scene.shaftBack(g, sim, T); Scene.basePark(g, sim, T); Scene.tower(g, sim, T); if (cy < SURF + 20) { Scene.yard(g, sim, T, dt); Scene.depot(g, sim, T); }
   if (sim.pit && Vl < -170 && cy < SURF + 240) { Scene.pit(g, sim, T); drawPit(dt); }
   /* pinta: savu, tuuletin, väki */
   if (cy < SURF + 20) {
@@ -2874,7 +2909,7 @@ const short = () => [sim.net.p < 1 && 'sähkö', sim.net.w < 1 && 'vesi', sim.ne
 let fresh = {};
 function offersIn(t) {
   let n = 0; const add = (k, x) => { if (can(k, x)) n++; };
-  if (t === 'koneet') { for (const c of CREW) if (!gated(c)) { add('unit', c); const u = nextUp(c); if (u) add('gen', u.id); } for (const u of sim.units) { if (u.type === 'jumbo') { add('boom', u.id); if (!gated('injek')) add('inj', u.id); } if (u.type === 'lasta') add('side', u.id); if (u.type === 'kaivuri' && !u.kit) add('kit', u.id + ':1'); } }
+  if (t === 'koneet') { add('base', 0); for (const c of CREW) if (!gated(c)) { add('unit', c); const u = nextUp(c); if (u) add('gen', u.id); } for (const u of sim.units) { if (u.type === 'jumbo') { add('boom', u.id); if (!gated('injek')) add('inj', u.id); } if (u.type === 'lasta') add('side', u.id); if (u.type === 'kaivuri' && !u.kit) add('kit', u.id + ':1'); } }
   else if (t === 'huolto') { ['care', 'tent'].forEach((k) => add(k, 0)); FIX.forEach((k) => add('unit', k)); }
   else if (t === 'varasto') ['keeper', 'cont', 'tank'].forEach((k) => add(k, 0));
   else if (t === 'piha') { add('unit', 'rekka'); add('up', 'rekka'); add('mill', 0); ['crush', 'yard', 'mill'].forEach((k) => add('infra', k)); }
@@ -2924,7 +2959,7 @@ function rowsFor(t) {
   const pf = { kind: 'pitfore', key: 0, b: 'Avolouhoksen työnjohtaja', d: 'Valitsee kentän koon tärinärajan mukaan ja räjäyttää puolestasi', own: 'Hoitaa kentät puolestasi' };
   if (t === 'pit') return [{ ...pf, sec: 'Työnjohto' }, ...[2, 3, 4].map((k) => ({ kind: 'bench', key: k, b: `Avaa penger ${k}: ${LV[k].ore}`, d: 'Uusi työpaikka louhoksessa. Malmi on arvokkaampaa kuin ylempänä.', own: LV[k].ore[0].toUpperCase() + LV[k].ore.slice(1), sec: k === 2 ? 'Penkereet' : '' }))];
   const nx = sim.shaft.depth + 1, wd = sim.wide + 1, lim = sim.land.deep ? NL : Sim.DEEP, open = Sim.heads(sim), right = open.filter((l) => l <= NL), N = sim.net;
-  const a = [{ kind: 'wide', key: 0, b: wd > lim ? 'Leveä vinotunneli' : `Levennä vinotunneli tasolle ${wd}`, d: 'Koneet mahtuvat ohi toisistaan', own: 'Levennetty pohjaan asti' }, { kind: 'hall', key: 0, b: 'Maanalainen konehalli', d: `Vapaat koneet jäävät halliin eivätkä ruuhkauta ajotunnelia. Tilaa ${Sim.HALL_CAP} koneelle.`, own: 'Kaikki hallit louhittu' }, { kind: 'shaft', key: 0, b: nx > lim ? 'Nostokuilu' : nx > 1 ? `Syvennä kuilu tasolle ${nx}` : 'Nostokuilu tasolle 1', d: nx > 1 ? `Tason ${nx} malmi nousee suoraan murskalle` : 'Nostaa malmin ylös ilman ajoa vinotunnelissa', own: 'Kuilu ulottuu kaikille tasoille' },
+  const a = [{ kind: 'wide', key: 0, b: wd > lim ? 'Leveä vinotunneli' : `Levennä vinotunneli tasolle ${wd}`, d: 'Koneet mahtuvat ohi toisistaan', own: 'Levennetty pohjaan asti' }, { kind: 'hall', key: 0, b: 'Maanalainen konehalli', d: `Vapaat koneet jäävät syvälle halliin eivätkä ruuhkauta ajotunnelia. Tuo ${Sim.HALL_CAP} konepaikkaa lisää.`, own: 'Kaikki hallit louhittu' }, { kind: 'shaft', key: 0, b: nx > lim ? 'Nostokuilu' : nx > 1 ? `Syvennä kuilu tasolle ${nx}` : 'Nostokuilu tasolle 1', d: nx > 1 ? `Tason ${nx} malmi nousee suoraan murskalle` : 'Nostaa malmin ylös ilman ajoa vinotunnelissa', own: 'Kuilu ulottuu kaikille tasoille' },
     { kind: 'hoist', key: 0, b: 'Nostokone', d: `Kappaan mahtuu ${Sim.skipCap(sim) + 10} t, ja se nousee nopeammin`, own: `Kappaan mahtuu ${Sim.skipCap(sim)} t` }, infra('ramp', ['Tasoita vinotunnelin tie', 'Tasoita vinotunnelin tie', 'Asfaltoi vinotunneli', 'Uusi asfaltti ja reunaviivat', 'Lisää valoja vinotunneliin'][Math.min(4, sim.up.ramp)], 'Kaikki koneet ajavat 6 % nopeammin')];
   const b = [{ kind: 'fill', key: 0, b: 'Louhosten täyttö', d: 'Raakku ajetaan tyhjiin louhoksiin, ja sortumariski pienenee', own: 'Raakku ajetaan tyhjiin louhoksiin' }, infra('pump', 'Pumppaamo', 'Tulvia tulee harvemmin, ja pumppaus nopeutuu'), ...right.filter((l) => l > 1).map((l) => ({ kind: 'west', key: l, b: `Avaa vasen perä tasolle ${l}`, d: `Toinen työpaikka samalla tasolla: ${LV[l].ore}`, own: 'Vasen perä on auki' })), ...open.map((l) => ({ kind: 'drift', key: l, b: `Levennä ${gen(l)} perä`, d: 'Katkosta tulee 35 % enemmän tonneja', own: 'Leveä perä' }))];
   const c = [...open.map((l) => ({ kind: 'fore', key: l, b: `Työnjohtaja, ${nm(l).toLowerCase()}`, d: 'Lähettää koneet puolestasi', own: base(l) < Sim.HARD || !Sim.yours(sim, l) ? 'Hoitaa perän kokonaan' : 'Lähettää koneet, päätökset jäävät sinulle' })), { kind: 'master', key: 0, b: 'Räjäytysmestari', d: 'Tyhjentää tunnelin ja laukaisee valmiit perät yhdessä', own: 'Laukaisee valmiit panokset itse' }, ...(sim.pit ? [pf] : [])];
@@ -2941,9 +2976,10 @@ const fact = (a, b, hot) => `<div${hot ? ' class="hot"' : ''}><dt>${a}</dt><dd>$
 /* Koneet: yksi rivi konetyyppiä kohti. Pylväät ovat koneita: korkeus kertoo mallin ja väri iän. */
 const nextUp = (t) => Sim.machines(sim).filter((u) => u.type === t && u.gen < 4 && !u.next).sort((a, b) => a.gen - b.gen || b.age - a.age)[0];
 const aging = (u) => u.age >= 1 ? '#D9402B' : u.age >= 0.7 ? '#E8A21F' : '#3F9B57';
-const mini = (kind, key, word, own = 'Valmis') => { const o = Sim.offer(sim, kind, key), ok = !o.max && !o.why && sim.money >= o.cost, lv = o.why && o.why.startsWith('Avaa ensin taso') ? 'taso ' + o.why.slice(16) : ''; return `<button class="mini ${ok ? 'can' : ''} ${o.max ? 'own' : ''}" data-kind="${kind}" data-key="${key}" aria-disabled="${!ok}"><small>${word}</small>${o.max ? own : lv || (o.why && o.why.includes('tilattu') ? 'Tilattu' : eur(o.cost))}</button>`; };
+const mini = (kind, key, word, own = 'Valmis') => { const o = Sim.offer(sim, kind, key), ok = !o.max && !o.why && sim.money >= o.cost, lv = o.why && o.why.startsWith('Avaa ensin taso') ? 'taso ' + o.why.slice(16) : ''; return `<button class="mini ${ok ? 'can' : ''} ${o.max ? 'own' : ''}" data-kind="${kind}" data-key="${key}" aria-disabled="${!ok}"><small>${word}</small>${o.max ? own : lv || (o.why && o.why.includes('louhitaan') ? 'Louhitaan' : o.why && o.why.includes('halli') ? 'Ei paikkaa' : o.why && o.why.includes('tilattu') ? 'Tilattu' : eur(o.cost))}</button>`; };
 function fleet(list = CREW) {
-  return list.filter((t) => !gated(t)).map((t) => {
+  const u = Sim.used(sim), c = Sim.places(sim), own = sim.base > 1, hall = list !== CREW ? '' : `<div class="mach"><div class="mi"><img src="${icon.halli}" alt=""><div><b>Varastohalli</b><span class="${u >= c ? 'z' : ''}">${sim.baseDig ? ['Porataan ja räjäytetään', 'Lastataan louhetta', 'Lujitetaan kattoa'][Math.min(2, Math.floor(sim.baseDig * 3))] : `${u}/${c} paikkaa käytössä`}</span></div></div>${mini('base', 0, sim.base ? 'Laajenna' : 'Louhi', 'Valmis')}<span></span></div>`;
+  return hall + list.filter((t) => !gated(t)).map((t) => {
     const U = Sim.machines(sim).filter((u) => u.type === t), n = U.length, f = TYPES[t].pit ? U.filter((u) => u.st === 'idle').length : Sim.free(sim, t), u = nextUp(t);
     return `<div class="mach"><button class="mi" data-open="${t}" ${n ? '' : 'disabled'} aria-label="${TYPES[t].name}: mallit ja varusteet"><img src="${icon[t]}" alt=""><div><b>${TYPES[t].name}</b><span class="${n && !f ? 'z' : ''}">${n ? `${f}/${n} vapaana` : ABOUT[t]}</span>${n ? `<div class="gens">${U.map((q) => `<i style="height:${3 + q.gen * 3}px;background:${aging(q)}"></i>`).join('')}</div>` : ''}</div></button>${mini('unit', t, 'Osta')}${u ? mini('gen', u.id, `Malli ${u.gen + 1}`) : n ? `<button class="mini own" aria-disabled="true"><small>Mallit</small>${U.some((q) => q.next) ? 'Tilattu' : 'Uusimmat'}</button>` : '<span></span>'}</div>`;
   }).join('');
@@ -3039,7 +3075,7 @@ function fillRows(list) {
 }
 function purchase(kind, key) {
   if (Sim.buy(sim, kind, key)) { Sound.buy(); if (kind === 'infra' && ['ramp', 'power', 'water'].includes(key)) paintGround(); if (kind === 'serve') say('Koneet käyvät pajalla, kun ne vapautuvat.', true); if (kind === 'core') say('Kairakone on tilattu.', true); if (/^(gen|over)/.test(kind) && !(TYPES[key] ? TYPES[key].pit : +key && TYPES[Sim.machine(sim, key).type].pit)) say(kind.endsWith('all') ? 'Koneet käyvät pajalla vuorotellen.' : 'Kone käy pajalla, kun se vapautuu.', true); if (kind.startsWith('kit') || kind === 'inj' || kind === 'side') say('Varuste on asennettu.', true); if (kind === 'tech') say(`Tutkimus alkoi: ${Sim.TECH[key].name}`, true); if (kind === 'lot') say('Tilaus lähti. Kuorma-auto tuo sen pihalle.', true); syncBar(); if (sheet) fillSheet(true); store(); return; }
-  const o = Sim.offer(sim, kind, key); if (o.max) return; Sound.no(); say(o.why || `Rahaa puuttuu vielä ${eur(o.cost - sim.money)}`);
+  const o = Sim.offer(sim, kind, key); if (o.max) return; Sound.no(); if (kind === 'unit' && o.why && o.why.includes('varastohalli') && sheet === 'koneet') $('rows').scrollTop = 0; say(o.why ? o.why + '.' : `Rahaa puuttuu vielä ${eur(o.cost - sim.money)}`);
 }
 function say(t, good) { const e = $('toast'); e.textContent = t; e.className = 'on' + (good ? ' good' : ''); toastT = 2.3; }
 
@@ -3086,7 +3122,7 @@ function hint() {
     if (sim.mission < 6) { const h = sim.lv[1]; if ((h.st === 'ready' && !Sim.blastWhy(sim, 1)) || (Sim.need(h) && !h.unit && !h.req)) { x = need[1].x + 5; y = FY(1) - 22 - cy; } }
     else if (m.at && m.at !== 'level' && m.at !== 'heading') {
       const kind = m.kind || 'unit', at = CREW.includes(m.at) ? 'koneet' : m.at, key = m.key || (at === 'koneet' && kind === 'unit' ? m.at : 0);
-      const want = kind === 'gen' ? CREW.map((t) => !gated(t) && nextUp(t)).filter((u) => u && can('gen', u.id)).slice(0, 1).map((u) => ({ key: u.id })) : at === 'koneet' && kind === 'unit' ? (!gated(key) && can('unit', key) && (key !== 'kaira' || !Sim.count(sim, 'kaira')) ? [{ key }] : []) : rowsFor(at).filter((q) => q.kind === kind && (!key || q.key === key) && (at !== 'huolto' || kind !== 'unit' || (q.key !== 'huolto' && !Sim.count(sim, q.key))) && can(kind, q.key));
+      const want = kind === 'base' ? (can('base', 0) ? [{ key: 0 }] : []) : kind === 'gen' ? CREW.map((t) => !gated(t) && nextUp(t)).filter((u) => u && can('gen', u.id)).slice(0, 1).map((u) => ({ key: u.id })) : at === 'koneet' && kind === 'unit' ? (!gated(key) && can('unit', key) && (key !== 'kaira' || !Sim.count(sim, 'kaira')) ? [{ key }] : []) : rowsFor(at).filter((q) => q.kind === kind && (!key || q.key === key) && (at !== 'huolto' || kind !== 'unit' || (q.key !== 'huolto' && !Sim.count(sim, q.key))) && can(kind, q.key));
       if (want.length && at === 'mine' && sheet === at && want[0].tab !== mineTab) { const a = $('rows').querySelector(`[data-tab="${want[0].tab}"]`).getBoundingClientRect(); x = (a.left + a.width / 2 - OX) / S; y = (a.top + a.height / 2) / S; }
       else if (want.length && sheet === at) { const q = [...$('rows').querySelectorAll('.row,.mini')].find((b) => b.dataset.kind === kind && b.dataset.key === '' + want[0].key); if (q) { if (aimed !== sheet) { aimed = sheet; q.scrollIntoView({ block: 'nearest' }); } const a = q.getBoundingClientRect(), s = $('rows').getBoundingClientRect(); if (a.bottom < s.bottom + 8 && a.top > s.top - 8) { x = (a.right - OX) / S - 26; y = (a.top + a.height / 2) / S + 4; } } }
       else if (want.length && !sheet) { const a = [...$('bar').children].find((b) => b.dataset.t === at).getBoundingClientRect(); if (a.width) { x = (a.left + a.width / 2 - OX) / S; y = (a.top + a.height / 2) / S; } }
@@ -3163,6 +3199,7 @@ function events() {
     else if (e.e === 'waste') { if (cy < SURF - 190) floats.push({ x: Sim.LOAD_X, y: SURF - 46, t: 0, txt: 'Raakku pois', s: 14, c: '#FFFFFF' }); }
     else if (e.e === 'scoop') { if (cy < SURF && Vr > 670 && Vl < 950) Sound.rocks(); }
     else if (e.e === 'wide' || e.e === 'driftwide') { Sound.fanfare(); if (e.e === 'wide') paintGround(); say(e.e === 'wide' ? `Vinotunneli on leveä tasolle ${e.l} asti` : `${gen(e.l)[0].toUpperCase() + gen(e.l).slice(1)} perä on nyt leveä`, true); store(); }
+    else if (e.e === 'base') { Sound.fanfare(); resize(); say(`Varastohalli on valmis. Siellä on paikat ${Sim.BASE_CAP} uudelle koneelle.`, true); syncBar(); store(); }
     else if (e.e === 'hall') { Sound.fanfare(); resize(); say('Konehalli on valmis. Vapaat koneet jäävät nyt maan alle.', true); store(); }
     else if (e.e === 'crush') { if (cy < SURF) Sound.crush(); }
     else if (e.e === 'sold') {
