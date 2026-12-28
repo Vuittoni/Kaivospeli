@@ -156,7 +156,7 @@ button:focus-visible,canvas:focus-visible{outline:3px solid #fff;outline-offset:
     <nav id="bar" aria-label="Valikot"></nav>
     <div id="toast" role="status"></div>
   </div>
-  <div id="title"><h1>Kaivospomo</h1><p>Johda kaivosta pinnalta kultasuoneen.</p><span id="where"></span><button class="big" id="start">Aloita</button><button class="big two" id="pick">Valitse kaivos</button><small id="ver">Versio 1.08, 28.12.2026</small></div>
+  <div id="title"><h1>Kaivospomo</h1><p>Johda kaivosta pinnalta kultasuoneen.</p><span id="where"></span><button class="big" id="start">Aloita</button><button class="big two" id="pick">Valitse kaivos</button><small id="ver">Versio 1.09, 28.12.2026</small></div>
   <div id="modal" role="dialog" aria-modal="true" aria-label="Asetukset"></div>
 </div>
 <div id="over" aria-hidden="true"><div id="hand"></div></div>
@@ -297,7 +297,7 @@ const Sim = (() => {
     { name: 'Peruskruunu', d: 'Halpa, mutta kuluu nopeasti', life: 1, s: 1, c: 7 },
     { name: 'Kestävä kruunu', d: 'Kestää 60 % pidempään ja poraa hieman nopeammin', life: 1.6, s: 1.06, c: 12 },
     { name: 'Huippukruunu', d: 'Kestää kolme kertaa pidempään ja poraa 18 % nopeammin', life: 3, s: 1.18, c: 28 }];
-  const EMU_C = 0.14, BOOM = [0, 0, 2400, 9500], BOOM_S = [1, 1, 1.3, 1.6], INJ = { cost: 450, work: 8 }; // emulsion hinta €/kg, jumbon puomit ja poraustahti, tankokasettien hinta ja viuhkan porausaika
+  const EMU_C = 0.14, BOOM = [0, 0, 2400, 9500], BOOM_S = [1, 1, 1.3, 1.6], INJ = { cost: 450, work: 8 }, SIDE = 1500; // emulsion hinta €/kg, jumbon puomit ja poraustahti, tankokasettien hinta ja viuhkan porausaika, sivukaatokauha
   /* Kuluminen: täysi kunto kuluu loppuun, kun koneella ajetaan WEAR sekuntia. Alle SERVE huolletaan, alle RISKY hajoaa herkästi. */
   const LOT = { bits: 30, emu: 1500 };
   const WEAR = 720, SERVE = 0.6, RISKY = 0.45, WORKERS = ['jumbo', 'pora', 'injek', 'panos', 'lasta', 'kaivuri', 'dump', 'lujit', 'ruisku', 'betoni', 'kaira'], RUSNA = 5.5, AID = { rekka: 1, huolto: 1 };
@@ -531,6 +531,7 @@ const Sim = (() => {
     if (kind === 'cont') return g.cont >= 6 ? { max: true } : { cost: Math.round(700 * Math.pow(2, g.cont - 1) / 10) * 10 };
     if (kind === 'tank') return g.tank >= 4 ? { max: true } : { cost: Math.round(1100 * Math.pow(2.6, g.tank - 1) / 10) * 10 };
     if (kind === 'keeper') return g.keeper ? { max: true } : { cost: KEEPER, why: g.lv[3].open ? undefined : 'Avaa ensin taso 3' };
+    if (kind === 'side') { const u = unit(g, key); return !u || u.side ? { max: true } : { cost: tens(off(g) * SIDE), why: g.lv[2].open ? undefined : 'Avaa ensin taso 2' }; }
     if (kind === 'inj') { const u = unit(g, key); return !u || u.inj ? { max: true } : { cost: tens(off(g) * INJ.cost) }; }
     if (kind === 'boom') { const u = unit(g, key); return !u || u.mk >= 3 ? { max: true } : { cost: BOOM[u.mk + 1], why: u.mk === 2 && !g.lv[3].open ? 'Avaa ensin taso 3' : undefined }; }
     if (kind === 'lab') return g.lab ? { max: true } : { cost: LAB, why: g.lv[3].open ? undefined : 'Avaa ensin taso 3' };
@@ -587,6 +588,7 @@ const Sim = (() => {
     else if (kind === 'keeper') g.keeper = true;
     else if (kind === 'boom') unit(g, key).mk++;
     else if (kind === 'inj') unit(g, key).inj = 1;
+    else if (kind === 'side') unit(g, key).side = 1;
     else if (kind === 'mill') { g.mill = true; g.ev.push({ e: 'mill' }); }
     else if (kind === 'fore') g.lv[key].fore = true;
     else if (kind === 'master') g.master = true;
@@ -1061,11 +1063,13 @@ const Sim = (() => {
     }
   }
 
-  /* Lastauskone ajaa edestakaisin kasan ja lastauspaikan väliä. u.ph: 0 kasalle, 1 kauhaisu, 2 dumpperille, 3 tyhjennys. */
+  /* Lastauskone ajaa edestakaisin kasan ja lastauspaikan väliä. u.ph: 0 kasalle, 1 kauhaisu, 2 dumpperille, 3 tyhjennys, 4 ja 5 kääntö kuprikassa.
+     Ahtaassa perässä kone ei mahdu kääntymään: se peruuttaa kasalta kuprikkaan. Sivukaatokauhalla kääntöä ei tarvita, vaan auto peruuttaa koneen viereen. */
+  const pileX = (g, h) => { const P = pile(h), aid = h.aid && unit(g, h.aid); return aid ? aid.x - 46 : P.right - P.w - 25; };
   function tickLoader(g, u, dt) {
-    const l = u.job, h = g.lv[l], P = pile(h), aid = h.aid && unit(g, h.aid), px = aid ? aid.x - 46 : P.right - P.w - 25, dx = lastX(h) + 36, k = speedUp(g, 'lasta', u, l) * (stale(g, l) ? 0.8 : 1) * (h.hot ? 0.5 : 1);
+    const l = u.job, h = g.lv[l], aid = h.aid && unit(g, h.aid), px = pileX(g, h), dx = u.side ? Math.max(lastX(h) + 4, px - 45) : lastX(h) + 36, k = speedUp(g, 'lasta', u, l) * (stale(g, l) ? 0.8 : 1) * (h.hot ? 0.5 : 1);
     const go = (x) => { const r = x - u.x, m = Math.abs(r); u.vel = Math.min(driveV(g, u), (u.moving ? u.vel || 0 : 0) + ACC * dt, Math.max(8, Math.sqrt(2 * ACC * m))); const v = u.vel * dt; u.moving = m > 0.01; u.x = m <= v ? x : u.x + Math.sign(r) * v; return m <= v; };
-    if (u.ph === 1 || u.ph === 3) u.moving = false;
+    if (u.ph === 1 || u.ph > 2) u.moving = false;
     if (u.ph === 0) {
       if (h.tons <= 0 && u.load <= 0) {
         g.units.forEach((d) => { if (d.type === 'dump' && d.job === l && d.st !== 'haul') leave(g, d); });
@@ -1074,15 +1078,16 @@ const Sim = (() => {
       }
       u.dir = 1; if (go(px)) { u.ph = 1; u.t = 0; }
     } else if (u.ph === 1) { u.t += dt * k / (aid ? (aid.kit === 1 ? 1.1 : 2.2) : h.st === 'clean' ? 4.5 : TYPES.lasta.work); if (u.t >= 1) { const a = Math.min(BUCKET * (u.kit === 1 ? 1.35 : 1), h.tons); h.tons -= a; u.load = a; u.ph = 2; } }
-    else if (u.ph === 2) { u.dir = -1; if (go(dx)) { u.ph = 3; u.t = 0; } }
+    else if (u.ph === 2) { if (go(dx)) { u.ph = u.side ? 3 : 4; u.t = 0; } }
+    else if (u.ph > 3) { if ((u.t += dt / 0.8) >= 1) { u.ph = u.ph === 4 ? 3 : 0; u.t = 0; } }
     else {
-      const d = g.units.find((o) => o.type === 'dump' && o.job === l && o.st === 'load');
+      const d = g.units.find((o) => o.type === 'dump' && o.job === l && o.st === 'load' && (u.side ? o.k === 'zone' && Math.abs(o.x - u.x - 15) < 4 : o.k !== 'zone'));
       if (u.t < 0.55) u.t += dt * k / 1.1; // kauha ylös
       else if (d) {
         u.t += dt * k / 1.1;
         if (u.t >= 1) {
           const a = Math.min(u.load, cap(g, d) - d.load); d.load += a; d.from = l; d.val = h.val; d.ore = h.ore; u.load -= a; g.ev.push({ e: 'dumped', l });
-          if (u.load <= 0) { u.ph = 0; u.t = 0; } else u.t = 0.55;
+          if (u.load <= 0) { u.ph = u.side ? 0 : 5; u.t = 0; } else u.t = 0.55;
           if (d.load >= cap(g, d) - 1e-6) leave(g, d);
         }
       }
@@ -1116,7 +1121,12 @@ const Sim = (() => {
         continue;
       }
       if (d.st === 'come') { if (drive(g, d, d.job, null, dt)) { d.st = d.fill ? 'pour' : 'load'; d.t = 0; } }
-      else if (d.st === 'load') { d.moving = false; d.hold = false; }
+      else if (d.st === 'load') {
+        d.moving = false; d.hold = false; const l = d.job, h = g.lv[l], lu = h.unit && unit(g, h.unit), side = lu && lu.type === 'lasta' && lu.side && lu.st === 'work';
+        if (!side) { if (d.k === 'zone') d.st = 'come'; continue; } // tavallisella kauhalla auto odottaa taskussa
+        if (d.k !== 'zone') { if (g.units.some((o) => o !== d && o.type === 'dump' && o.k === 'zone' && o.f === l)) continue; d.k = 'zone'; d.f = l; d.x = lastX(h); }
+        const T = Math.max(lastX(h) + 19, pileX(g, h) - 30), q = T - d.x, v = Math.min(driveV(g, d) * 0.6, Math.max(8, Math.sqrt(2 * ACC * Math.abs(q)))) * dt; if (lu.ph !== 3 || Math.abs(d.x - lu.x - 15) >= 4) { d.moving = Math.abs(q) > 0.01; d.x = Math.abs(q) <= v ? T : d.x + Math.sign(q) * v; } // peruuttaa koneen viereen
+      }
       else if (d.st === 'haul' && (d.cut || (d.k !== 'yard' && g.shaft.depth >= base(d.from) && !danger(g, d.from) && !(closed(g, d) && busyCut(g, d)) && g.shaft.bins[base(d.from)].t < BIN - 40 && (deep(d) === d.from || (d.k === 'node' && d.nd === 2 * base(d.from)))))) { // kuilu ulottuu tälle tasolle
         d.cut = true; if (g.shaft.bins[base(d.from)].t >= BIN && (d.k === 'cut' || (d.k === 'node' && d.nd < 1000)) && (d.t += dt) > 1.5) { d.cut = false; d.t = 0; if (!(g.shaft.over > 0)) g.ev.push({ e: 'cutfull' }); g.shaft.over = 90; continue; } // bunkkeri täynnä: ylös vinotunnelia pitkin
         if (drive(g, d, d.from, null, dt) && d.k === 'cut' && g.shaft.bins[base(d.from)].t < BIN) { d.st = 'dump'; d.t = 0; g.ev.push({ e: 'tip', l: d.from }); }
@@ -1585,6 +1595,7 @@ function loader(g, a, k) { // matala kaivoslastari: moottori takana, nivel keske
   pg(g, [3, -9, 3, -17, 8, -19.5, 14, -15, 14, -9], k.lo); pg(g, [3, -10.6, 3, -17, 8, -19.5, 13.4, -15, 13.4, -10.6], k.bg); pg(g, [3, -17, 8, -19.5, 9.2, -18.5, 3.6, -15.8], k.hi);
   cyl(g, 5, -11, 6 + (px - 6) * 0.72, -15 + (py + 15) * 0.72 + 1.4, 2.6); boom(g, k, 5, 6, -15.5, px, py); cyl(g, 8, -18.4, px + 1.4, py - 5.6, 2.2);
   g.save(); g.translate(px, py); g.rotate(up * 0.55 - (a.load ? 0.32 : 0.05)); if (a.kit === 1) g.scale(1.22, 1.22);
+  if (a.side) { rr(g, -4.4, -11, 3.4, 15, 1, INK); rr(g, -3.8, -10.2, 2.2, 13.4, 0.7, '#FF8A3D'); cyl(g, -1, -11.6, 9, -7.4, 2); if (a.spill) { g.translate(0, 7 * a.spill); g.scale(1, 1 - 0.52 * a.spill); } } // sivukaatokauha: kippikehys ja sylinteri
   if (a.load) for (let i = 0; i < 5; i++) chunk(g, 4 + i * 3.6, -7 - (i % 2) * 3 + i * 0.5, 3.6, ORE[a.ore ?? 1], i + 3);
   pg(g, [-3, -9.6, 1, -9.6, 20, 1.6, 24, 7.4, 2, 8.2, -3, 3], '#2C2527'); pg(g, [-1.8, -8.4, 0.8, -8.4, 18.6, 2.2, 21, 6, 2.6, 6.8, -1.8, 2.4], '#5A6870'); pg(g, [-1.8, -8.4, 0.8, -8.4, 18.6, 2.2, 17, 2.6, 0, -6.4], '#94A5AD'); pg(g, [15, 6.2, 20.4, 4.8, 24.6, 7.6, 15, 8.4], '#DCE5E9'); ln(g, '#3E4B52', 0.9, 4, -4.6, 5, 6); g.restore();
   wheel(g, -22, 8, a.roll); wheel(g, 6, 8, a.roll);
@@ -2154,6 +2165,8 @@ const Scene = (() => {
   function weak(sim, l, x) { return Sim.rockQ(sim, l, meter(x)) === 0; }
 
   function bay(g, x, y) { rr(g, x - 40, y - 37, 60, 38, 7, '#3F2F2D'); rr(g, x - 37, y - 34, 54, 35, 5, '#4B3935'); g.fillStyle = '#2A1D22'; g.fillRect(x - 40, y - 1, 60, 4); }
+  /* Kuprikka: seinään louhittu syvennys, jossa lastauskone mahtuu kääntymään */
+  function niche(g, x, y) { pg(g, [x, y, x, y - 30, x + 7, y - 39, x + 17, y - 43, x + 57, y - 43, x + 67, y - 39, x + 74, y - 30, x + 74, y], '#33252B'); pg(g, [x + 4, y - 4, x + 4, y - 29, x + 10, y - 36, x + 19, y - 39.6, x + 55, y - 39.6, x + 64, y - 36, x + 70, y - 29, x + 70, y - 4], '#4B3935'); pg(g, [x + 4, y - 9, x + 70, y - 9, x + 74, y, x, y], '#2A1D22'); for (const q of [20, 37, 54]) { ln(g, 'rgba(27,18,24,.5)', 1.6, x + q, y - 38, x + q, y - 10); dot(g, x + q, y - 26, 1.2, '#A8937F'); } }
   function meet(g, x, y) { rr(g, x, y, 13, 13, 2, '#FFFFFF'); rr(g, x + 1, y + 1, 11, 11, 1.4, '#2F6FBF'); ln(g, '#FFFFFF', 1.5, x + 4.4, y + 9.4, x + 4.4, y + 3.6); ln(g, '#FFFFFF', 1.5, x + 2.8, y + 5.4, x + 4.4, y + 3.4, x + 6, y + 5.4); ln(g, '#FFFFFF', 1.5, x + 8.4, y + 3.6, x + 8.4, y + 9.4); ln(g, '#FFFFFF', 1.5, x + 6.8, y + 7.6, x + 8.4, y + 9.6, x + 10, y + 7.6); }
 
   /* Levennetty perä on 9 yksikköä korkeampi; louhinta näkyy vähitellen */
@@ -2187,8 +2200,8 @@ const Scene = (() => {
     each(20, (x) => { if (x > FACE0 - 60 && weak(sim, l, x + 10)) { g.fillStyle = 'rgba(196,190,184,.3)'; g.fillRect(x, roof, 20.4, 34); ln(g, 'rgba(40,30,34,.35)', 0.9, x, roof + 8, x + 20, roof + 28); ln(g, 'rgba(40,30,34,.35)', 0.9, x + 20, roof + 8, x, roof + 28); dot(g, x + 10, roof + 9, 1.5, '#DCE6EA'); } });
     each(23, (x) => { if (x > (west ? 296 : JX + 24) && x < F - 30) { ln(g, 'rgba(33,21,29,.34)', 1.8, x, roof + 2, x + 1, y - 2); dot(g, x, y - 30, 1.3, '#C9B6A6'); dot(g, x, y - 44, 1.3, '#C9B6A6'); } });
     if (louhos && !solid) { g.fillStyle = '#473640'; g.fillRect(F - 72, roof - 2, 78, 14); }
-    h.nodes.forEach((x) => { if (x > VL - 60 && x < VR + 60) { bay(g, x, y); meet(g, x - 58, y - 34); } });
-    if (VL < JX + 40 && !west) bay(g, JX, y);
+    h.nodes.forEach((x) => { if (x > VL - 60 && x < VR + 60) { niche(g, x + 6, y); bay(g, x, y); meet(g, x - 58, y - 34); } });
+    if (VL < JX + 90 && !west) { niche(g, JX + 6, y); bay(g, JX, y); }
     /* tuuletusputki */
     /* Putki tulee pinnalta ajotunnelia pitkin ja loppuu noin 50 metriä ennen perää, jotta räjäytys ei riko sitä. Avoimesta päästä virtaa ilmaa perää kohti. */
     const a0 = west ? WEDGE[0] - 34 : JX - 10, end = Math.max(west ? WEDGE[1] + 50 : JX + 52, F - 50 * PPM), sw = (x) => a.sway > 0.02 ? Math.sin(x * 0.055 + a.t * 21) * 5.5 * a.sway : 0;
@@ -2279,7 +2292,7 @@ const Scene = (() => {
       if (p < 1) { light(g, (b > 0 ? L : xl) + 14, y - 22, 46, 0.5); miner(g, (b > 0 ? L : xl) + 14, y - 1, { arm: Math.sin(t * 8) * 3, flip: true, hat: '#FFC21F' }); continue; }
       rr(g, x0 - 5, y - 36, 5, 36, 1, '#C8D2D6'); rr(g, x0 - 5, y - 36, 5, 12, 1, '#D9402B'); // paineovi
       for (const x of [L + 26, L + 62, L + 96]) { ln(g, '#2A1D22', 1.4, x, y - 47, x, y - 42); dot(g, x, y - 40, 2.2, '#EAF7FF'); light(g, x, y - 34, 40, 0.42); }
-      const U = sim.units.filter((u) => u.hall === Sim.hallN(k)); U.slice(0, 6).forEach((u, i) => { const back = i > 2; g.save(); g.translate(L + 22 + (i % 3) * 35 + (back ? 14 : 0), y - (back ? 9 : 1)); g.scale(back ? 0.42 : 0.5, back ? 0.42 : 0.5); if (back) g.globalAlpha = 0.85; DRAW[u.type](g, { t: 0, roll: 0, work: 0, p: 0, load: 0, tip: 0, mk: u.mk, gen: u.gen, kit: u.kit, inj: u.inj }); g.restore(); });
+      const U = sim.units.filter((u) => u.hall === Sim.hallN(k)); U.slice(0, 6).forEach((u, i) => { const back = i > 2; g.save(); g.translate(L + 22 + (i % 3) * 35 + (back ? 14 : 0), y - (back ? 9 : 1)); g.scale(back ? 0.42 : 0.5, back ? 0.42 : 0.5); if (back) g.globalAlpha = 0.85; DRAW[u.type](g, { t: 0, roll: 0, work: 0, p: 0, load: 0, tip: 0, mk: u.mk, gen: u.gen, kit: u.kit, inj: u.inj, side: u.side }); g.restore(); });
       rr(g, L + 24, y - 47, 66, 11, 3, INK); g.fillStyle = '#FFFFFF'; g.font = '700 8px Rubik'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(`KONEHALLI ${U.length}/${Sim.HALL_CAP}`, L + 57, y - 41);
     }
   }
@@ -2511,15 +2524,15 @@ const WRENCH = new Path2D(SVG.wrench);
 function drawUnit(u, dt) {
   const p = pose(u), v = view[u.id] || (view[u.id] = { sx: p.dir, a: p.a, roll: 0, px: p.x, py: p.y, sc: 1, nx: 0, tip: 0, puff: 0, born: 1 });
   if (u.k === 'road' && u.st === 'idle') return; if (u.type === 'huolto' && !u.job && !u.moving && sim.units.some((o) => o.type === 'huolto' && !o.job && !o.moving && o.id < u.id)) return; // vapaista korjaajista näkyy yksi
-  const h = u.job && u.type !== 'huolto' ? sim.lv[u.job] : null, wait = u.st === 'wait', work = u.st === 'work' && u.type !== 'lasta' && !u.broken, on = { t: wait ? 0 : T, roll: v.roll, work: work || wait ? 1 : 0, p: wait ? h.dp : work && h ? h.p : 0, load: 0, ore: u.fill ? 0 : u.from || u.job || 1, l: u.job, tip: 0, mk: u.mk, sup: u.type === 'panos' ? u.sup / Sim.supCap('panos', u) : 0, gen: u.gen, kit: u.kit, inj: u.inj, fan: h && h.st === 'leak' && u.st === 'work', old: u.age > 1, auto: sim.tech.auto, ev: sim.tech.battery && Sim.WORKERS.includes(u.type), rem: u.type === 'lasta' && sim.tech.remote };
-  let dir = p.dir, tip = 0;
+  const h = u.job && u.type !== 'huolto' ? sim.lv[u.job] : null, wait = u.st === 'wait', work = u.st === 'work' && u.type !== 'lasta' && !u.broken, on = { t: wait ? 0 : T, roll: v.roll, work: work || wait ? 1 : 0, p: wait ? h.dp : work && h ? h.p : 0, load: 0, ore: u.fill ? 0 : u.from || u.job || 1, l: u.job, tip: 0, mk: u.mk, sup: u.type === 'panos' ? u.sup / Sim.supCap('panos', u) : 0, gen: u.gen, kit: u.kit, inj: u.inj, side: u.side, fan: h && h.st === 'leak' && u.st === 'work', old: u.age > 1, auto: sim.tech.auto, ev: sim.tech.battery && Sim.WORKERS.includes(u.type), rem: u.type === 'lasta' && sim.tech.remote };
+  let dir = p.dir, tip = 0, deep = 0; if (u.k === 'zone') dir = (u.type === 'dump' || u.type === 'betoni' ? -1 : 1) * SG(u.f); // perässä ei mahdu kääntymään: koneet peruuttavat pois ja autot ajavat sisään perä edellä
+  if (u.type === 'dump' && u.k === 'zone') deep = 1;
   if (u.type === 'lasta') {
     if (u.st === 'work' && h) {
-      tip = u.ph === 3 ? (u.t < 0.55 ? ease(u.t / 0.5) : 1 - ease((u.t - 0.7) / 0.3) * 0.35) : 0; if (u.ph === 3) dir = -SG(u.job); on.load = u.load; on.ore = u.job;
+      tip = u.ph === 3 ? (u.t < 0.55 ? ease(u.t / 0.5) : 1 - ease((u.t - 0.7) / 0.3) * 0.35) : 0; if (u.side) { if (u.ph === 3) { tip *= 0.8; on.spill = u.t > 0.55 ? Math.sin(Math.min(1, (u.t - 0.55) / 0.4) * Math.PI / 2) : 0; } } else if (u.ph === 3) dir = -SG(u.job); else if (u.ph > 3) { if ((u.t > 0.35) === (u.ph === 4)) dir = -SG(u.job); deep = u.ph === 4 ? +(u.t < 0.75) : 1; } on.load = u.load; on.ore = u.job;
       if (u.ph === 1 && Math.random() < dt * 14) partL(u.job, { x: u.x + 34, y: p.y - 6, vx: 10 - Math.random() * 30, vy: -20 - Math.random() * 20, g: 160, r: 1.3, life: 0.5, c: ORE[u.job].hi });
     }
   }
-  if (u.type === 'betoni' && u.k === 'zone' && h) dir = -SG(u.job); // peruuttaa robotin taakse
   if ((u.type === 'betoni' || u.type === 'ruisku') && h) { const o = Sim.unit(sim, u.type === 'ruisku' ? h.aid : h.unit); on.feed = !!(o && u.st === 'work' && o.st === 'work' && !o.broken); if (u.type === 'ruisku') { const w = Math.max(20, (h.last ? h.last.adv : 4) * Sim.PPM); on.nz = Sim.face(h) - u.x - 2 - w * (1 - h.p); } }
   if (u.type === 'rekka') { on.load = u.load / Sim.roadCap(sim); on.ore = u.what !== 'raakku' && u.by ? u.by.indexOf(Math.max(...u.by)) || 1 : 0; }
   if (u.type === 'kaivuri' && work && h) {
@@ -2530,9 +2543,9 @@ function drawUnit(u, dt) {
   }
   if (u.type === 'dump') { on.load = u.st === 'take' ? u.t : u.load / Sim.cap(sim, u); if (u.st === 'take') { on.ore = 0; dir = -1; if (Math.random() < dt * 20) part({ k: 'rock', x: u.x + 6 + Math.random() * 18, y: p.y - 58, vx: 0, vy: 20, g: 320, r: 2.4, life: 0.4, l: 0 }); } if (u.st === 'pour') { dir = -SG(u.job); tip = u.t < 0.6 ? ease(u.t / 0.35) : 1 - ease((u.t - 0.7) / 0.3); if (u.t > 0.45) on.load = 0; } if (u.st === 'dump') { dir = u.cut ? 1 : -1; tip = u.t < 0.6 ? ease(u.t / 0.35) : 1 - ease((u.t - 0.7) / 0.3); if (u.t > 0.45) on.load = 0; } }
   const trav = Math.hypot(p.x - v.px, p.y - v.py); v.tip += (tip - v.tip) * Math.min(1, dt * 14 * opt.speed);
-  v.sx += (dir - v.sx) * Math.min(1, dt * 14); v.a += (p.a - v.a) * Math.min(1, dt * 11); v.roll += Math.min(trav, 8) / 6.8 * Math.sign(v.sx || 1); v.px = p.x; v.py = p.y;
+  v.sx += (dir - v.sx) * Math.min(1, dt * 14); v.a += (p.a - v.a) * Math.min(1, dt * 11); v.roll += Math.min(trav, 8) / 6.8 * (u.k === 'zone' ? Math.sign(p.x - v.px) * Math.sign(v.sx || 1) : Math.sign(v.sx || 1)); v.px = p.x; v.py = p.y;
   /* Ohituspaikalla kone siirtyy syvennykseen, jotta vastaantulija mahtuu ohi */
-  const lane = u.k === 'block' && u.vd < 0 && Sim.isWide(sim, u.bk) ? 1 : 0; v.ln = (v.ln || 0) + (lane - (v.ln || 0)) * Math.min(1, dt * 6); // ylös ajetaan leveän tunnelin takakaistaa
+  const lane = u.k === 'block' && u.vd < 0 && Sim.isWide(sim, u.bk) ? 1 : deep; v.ln = (v.ln || 0) + (lane - (v.ln || 0)) * Math.min(1, dt * 6); // ylös ajetaan leveän tunnelin takakaistaa
   const bay = parked(u), n = u.hold ? sim.units.filter((o) => o !== u && o.k === 'node' && o.nd === u.nd && (o.st === 'load' || o.st === 'pour' || (o.hold && (o.w < u.w || (o.w === u.w && o.id < u.id))))).length : 0;
   v.nx += ((bay ? (u.nd < 1000 && u.nd % 2 ? 4 + n * 9 : (-9 - n * 10) * SG(levelOf(u))) : u.hold ? (22 + n * 46) * SG(levelOf(u)) : 0) - v.nx) * Math.min(1, dt * 7); v.sc += ((bay ? (u.st === 'load' ? 0.9 : 0.8) : 1) - v.sc) * Math.min(1, dt * 7); v.born = Math.max(0, v.born - dt * 3);
   const x = p.x + v.nx, y = p.y - (1 - v.sc) * 14 - v.ln * 8; if ((u.inside && (u.st === 'idle' || u.st === 'service')) || y < cy - 70 || y > cy + H + 50 || x < Vl - 90 || x > Vr + 90) return;
@@ -2846,7 +2859,7 @@ const short = () => [sim.net.p < 1 && 'sähkö', sim.net.w < 1 && 'vesi', sim.ne
 let fresh = {};
 function offersIn(t) {
   let n = 0; const add = (k, x) => { if (can(k, x)) n++; };
-  if (t === 'koneet') { for (const c of CREW) if (!gated(c)) { add('unit', c); const u = nextUp(c); if (u) add('gen', u.id); } for (const u of sim.units) { if (u.type === 'jumbo') { add('boom', u.id); if (!gated('injek')) add('inj', u.id); } if (u.type === 'kaivuri' && !u.kit) add('kit', u.id + ':1'); } }
+  if (t === 'koneet') { for (const c of CREW) if (!gated(c)) { add('unit', c); const u = nextUp(c); if (u) add('gen', u.id); } for (const u of sim.units) { if (u.type === 'jumbo') { add('boom', u.id); if (!gated('injek')) add('inj', u.id); } if (u.type === 'lasta') add('side', u.id); if (u.type === 'kaivuri' && !u.kit) add('kit', u.id + ':1'); } }
   else if (t === 'huolto') { ['care', 'tent'].forEach((k) => add(k, 0)); FIX.forEach((k) => add('unit', k)); }
   else if (t === 'varasto') ['keeper', 'cont', 'tank'].forEach((k) => add(k, 0));
   else if (t === 'piha') { add('unit', 'rekka'); add('up', 'rekka'); add('mill', 0); ['crush', 'yard', 'mill'].forEach((k) => add('infra', k)); }
@@ -2887,10 +2900,11 @@ function rowsFor(t) {
   const boom = (u, i) => ({ kind: 'boom', key: u.id, b: `${nameOf(u)}: ${u.mk < 2 ? 'toinen' : 'kolmas'} puomi`, d: u.mk < 2 ? 'Poraa 30 % nopeammin' : 'Poraa 60 % nopeammin kuin yhdellä puomilla', sec: i ? '' : 'Jumbojen puomit' }), booms = sim.units.filter((u) => u.type === 'jumbo' && u.mk < 3).sort((a, b) => a.mk - b.mk).slice(0, 3).map(boom);
   const inj = gated('injek') ? [] : sim.units.filter((u) => u.type === 'jumbo' && !u.inj).slice(0, 3).map((u, i) => ({ kind: 'inj', key: u.id, b: `${nameOf(u)}: tankokasetit`, d: 'Jatkaa porakankia, jolloin jumbo pystyy poraamaan pitkät injektointireiät', sec: i ? '' : 'Jumbojen tankokasetit' }));
   const ram = sim.units.filter((u) => u.type === 'kaivuri' && !u.kit).slice(0, 3).map((u, i) => ({ kind: 'kit', key: u.id + ':1', b: `${nameOf(u)}: rammeri`, d: 'Rusnaa 60 % nopeammin ja raivaa sortumat kaksi kertaa nopeammin', sec: i ? '' : 'Kaivinkoneen lisäosat' }));
-  if (t === 'koneet') return [...inj, ...ram, ...booms];
+  const side = sim.units.filter((u) => u.type === 'lasta' && !u.side).slice(0, 3).map((u, i) => ({ kind: 'side', key: u.id, b: `${nameOf(u)}: sivukaatokauha`, d: 'Auto peruuttaa koneen viereen, eikä kuprikassa tarvitse kääntyä', sec: i ? '' : 'Lastauskoneen lisäosat' }));
+  if (t === 'koneet') return [...inj, ...side, ...ram, ...booms];
   if (t[0] === 'M') {
     const k = t.slice(1), a = Sim.offer(sim, 'genall', k), b = Sim.offer(sim, 'overall', k), w = [], K = Sim.KITS[k]; if (n(k) > 1) { if (a.n > 1) w.push({ kind: 'genall', key: k, b: `Vaihda ${a.n} konetta uudempiin`, d: 'Vanhojen hyvitys on vähennetty hinnasta', sum: a.all }); if (b.n > 1) w.push({ kind: 'overall', key: k, b: `Peruskorjaa ${b.n} konetta`, d: 'Malli pysyy samana, mutta koneet nuorenevat', sum: b.all }); if (K) K.forEach((q, i) => { const o = Sim.offer(sim, 'kitall', `${k}:${i + 1}`); w.push({ kind: 'kitall', key: `${k}:${i + 1}`, b: `${q[0]} kaikkiin`, d: q[1], own: 'Kaikissa koneissa', sum: o.all }); }); if (w[0]) w[0].sec = 'Koko kalusto kerralla'; }
-    return [...w, ...(k === 'jumbo' ? [...inj, ...booms] : [])];
+    return [...w, ...(k === 'jumbo' ? [...inj, ...booms] : k === 'lasta' ? side : [])];
   }
   const pf = { kind: 'pitfore', key: 0, b: 'Avolouhoksen työnjohtaja', d: 'Valitsee kentän koon tärinärajan mukaan ja räjäyttää puolestasi', own: 'Hoitaa kentät puolestasi' };
   if (t === 'pit') return [{ ...pf, sec: 'Työnjohto' }, ...[2, 3, 4].map((k) => ({ kind: 'bench', key: k, b: `Avaa penger ${k}: ${LV[k].ore}`, d: 'Uusi työpaikka louhoksessa. Malmi on arvokkaampaa kuin ylempänä.', own: LV[k].ore[0].toUpperCase() + LV[k].ore.slice(1), sec: k === 2 ? 'Penkereet' : '' }))];
@@ -2928,7 +2942,7 @@ function oldies() {
 }
 function garage(t) {
   const U = Sim.machines(sim).filter((u) => u.type === t), K = Sim.KITS[t], bar = (n, v, c) => `<span class="gauge">${n}<i style="--o:${Math.round(v * 20) * 5}%;--c:${c}"></i></span>`;
-  return U.map((u, i) => { const m = u.job && Sim.miss(u, u.job); return `<div class="unit"><header><b>${TYPES[t].name}${U.length > 1 ? ' ' + (i + 1) : ''}</b><em>${doing(u)}</em></header><p>Malli ${u.gen}, ${Sim.MODELS[u.gen].name.toLowerCase()}${u.inj ? ', tankokasetit' : ''}${m ? `. <strong>Liian vanha malli tasolle ${base(u.job)}</strong>` : ''}</p><div class="two">${bar('Ikä', Math.min(1, u.age), aging(u))}${u.cond === undefined ? '' : bar('Kunto', u.cond, u.broken || u.cond < Sim.RISKY ? '#D9402B' : u.cond < Sim.SERVE ? '#E8A21F' : '#3F9B57')}</div><div class="two">${mini('gen', u.id, u.gen > 3 ? 'Malli' : `Vaihda malliin ${u.gen + 1}`, 'Uusin')}${u.age < 0.6 && !u.next ? `<button class="mini" aria-disabled="true"><small>Peruskorjaus</small>Ei tarvita</button>` : mini('over', u.id, 'Peruskorjaus')}</div>${K ? `<div class="two">${K.map((q, j) => mini('kit', `${u.id}:${j + 1}`, q[0], 'Asennettu')).join('')}</div>` : ''}</div>`; }).join('');
+  return U.map((u, i) => { const m = u.job && Sim.miss(u, u.job); return `<div class="unit"><header><b>${TYPES[t].name}${U.length > 1 ? ' ' + (i + 1) : ''}</b><em>${doing(u)}</em></header><p>Malli ${u.gen}, ${Sim.MODELS[u.gen].name.toLowerCase()}${u.inj ? ', tankokasetit' : ''}${u.side ? ', sivukaatokauha' : ''}${m ? `. <strong>Liian vanha malli tasolle ${base(u.job)}</strong>` : ''}</p><div class="two">${bar('Ikä', Math.min(1, u.age), aging(u))}${u.cond === undefined ? '' : bar('Kunto', u.cond, u.broken || u.cond < Sim.RISKY ? '#D9402B' : u.cond < Sim.SERVE ? '#E8A21F' : '#3F9B57')}</div><div class="two">${mini('gen', u.id, u.gen > 3 ? 'Malli' : `Vaihda malliin ${u.gen + 1}`, 'Uusin')}${u.age < 0.6 && !u.next ? `<button class="mini" aria-disabled="true"><small>Peruskorjaus</small>Ei tarvita</button>` : mini('over', u.id, 'Peruskorjaus')}</div>${K ? `<div class="two">${K.map((q, j) => mini('kit', `${u.id}:${j + 1}`, q[0], 'Asennettu')).join('')}</div>` : ''}</div>`; }).join('');
 }
 function factsFor(t) {
   if (t === 'koneet') return fleet(); if (t[0] === 'M') return garage(t.slice(1));
@@ -3009,7 +3023,7 @@ function fillRows(list) {
   const B = [...box.querySelectorAll('.row')]; B.forEach((b, i) => b.addEventListener('click', () => purchase(rows[i].kind, rows[i].key))); if (act !== null && B[act]) B[act].focus({ preventScroll: true });
 }
 function purchase(kind, key) {
-  if (Sim.buy(sim, kind, key)) { Sound.buy(); if (kind === 'infra' && ['ramp', 'power', 'water'].includes(key)) paintGround(); if (kind === 'serve') say('Koneet käyvät pajalla, kun ne vapautuvat.', true); if (kind === 'core') say('Kairakone on tilattu.', true); if (/^(gen|over)/.test(kind) && !(TYPES[key] ? TYPES[key].pit : +key && TYPES[Sim.machine(sim, key).type].pit)) say(kind.endsWith('all') ? 'Koneet käyvät pajalla vuorotellen.' : 'Kone käy pajalla, kun se vapautuu.', true); if (kind.startsWith('kit') || kind === 'inj') say('Varuste on asennettu.', true); if (kind === 'tech') say(`Tutkimus alkoi: ${Sim.TECH[key].name}`, true); if (kind === 'lot') say('Tilaus lähti. Kuorma-auto tuo sen pihalle.', true); syncBar(); if (sheet) fillSheet(true); store(); return; }
+  if (Sim.buy(sim, kind, key)) { Sound.buy(); if (kind === 'infra' && ['ramp', 'power', 'water'].includes(key)) paintGround(); if (kind === 'serve') say('Koneet käyvät pajalla, kun ne vapautuvat.', true); if (kind === 'core') say('Kairakone on tilattu.', true); if (/^(gen|over)/.test(kind) && !(TYPES[key] ? TYPES[key].pit : +key && TYPES[Sim.machine(sim, key).type].pit)) say(kind.endsWith('all') ? 'Koneet käyvät pajalla vuorotellen.' : 'Kone käy pajalla, kun se vapautuu.', true); if (kind.startsWith('kit') || kind === 'inj' || kind === 'side') say('Varuste on asennettu.', true); if (kind === 'tech') say(`Tutkimus alkoi: ${Sim.TECH[key].name}`, true); if (kind === 'lot') say('Tilaus lähti. Kuorma-auto tuo sen pihalle.', true); syncBar(); if (sheet) fillSheet(true); store(); return; }
   const o = Sim.offer(sim, kind, key); if (o.max) return; Sound.no(); say(o.why || `Rahaa puuttuu vielä ${eur(o.cost - sim.money)}`);
 }
 function say(t, good) { const e = $('toast'); e.textContent = t; e.className = 'on' + (good ? ' good' : ''); toastT = 2.3; }
