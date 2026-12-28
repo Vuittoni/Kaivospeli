@@ -150,6 +150,7 @@ button:focus-visible,canvas:focus-visible{outline:3px solid #fff;outline-offset:
 body:not(.wide) #mission{flex-flow:row wrap}body:not(.wide) #task{flex:1 1 0}body:not(.wide) #task[aria-expanded=true]{flex:1 1 100%}body:not(.wide) #task[aria-expanded=false]{flex-wrap:nowrap}body:not(.wide) #task[aria-expanded=false]~#order.on em{display:none}body:not(.wide) #task[aria-expanded=false]~#order.on{padding-right:10px;flex-wrap:nowrap}
 #order i{font-style:normal}body:not(.wide) #task[aria-expanded=false]~#order.on i{display:none}body:not(.wide) #task[aria-expanded=false]:has(~#order.on) em{display:none}
 #info.on~#toast{bottom:176px}.wide #info.on~#toast{bottom:126px}
+.tabs.two{display:grid;grid-template-columns:1fr 1fr}#rows .tabs.two+p{color:#44525A;margin:-1px 2px 2px}
 .keys{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:14px;color:#3F4D55}.keys b{color:var(--ink)}
 .lag{background:#FFF1C2;border-radius:13px;padding:8px 8px 8px 12px;display:flex;align-items:center;gap:10px}.lag div{flex:1;font-size:13.5px;line-height:1.3}.lag b{display:block;font-size:15px}.lag .mini{width:88px;flex:none;background:#EADFB6}.lag .mini.can{background:var(--vest)}
 </style>
@@ -172,7 +173,7 @@ body:not(.wide) #mission{flex-flow:row wrap}body:not(.wide) #task{flex:1 1 0}bod
     <nav id="bar" aria-label="Valikot"></nav>
     <div id="toast" role="status"></div>
   </div>
-  <div id="title"><h1>Kaivospomo</h1><p>Johda kaivosta pinnalta kultasuoneen.</p><span id="where"></span><button class="big" id="start">Aloita</button><button class="big two" id="pick">Valitse kaivos</button><small id="ver">Versio 1.13, 28.12.2026</small></div>
+  <div id="title"><h1>Kaivospomo</h1><p>Johda kaivosta pinnalta kultasuoneen.</p><span id="where"></span><button class="big" id="start">Aloita</button><button class="big two" id="pick">Valitse kaivos</button><small id="ver">Versio 1.14, 28.12.2026</small></div>
   <div id="modal" role="dialog" aria-modal="true" aria-label="Asetukset"></div>
 </div>
 <div id="over" aria-hidden="true"><div id="hand"></div></div>
@@ -432,7 +433,7 @@ const Sim = (() => {
       st: { drill: 0, charge: 0, blasts: 0, bolt: 0, tons: 0, group: 0, stopes: 0, orders: 0, earned: 0, m: 0, inj: 0, kg: 0, hoist: 0, serv: 0, fixed: 0, caves: 0, seas: 0, waste: 0, cores: 0, fill: 0, lots: 0, bits: 0, emu: 0, gear: 0, fields: 0, pit: 0, fines: 0, rusna: 0, gens: 0, kits: 0, saved: 0, hits: 0 }, ev: []
     };
     g.lv[1].open = true;
-    ['jumbo', 'panos', 'lasta', 'kaivuri', 'lujit', 'dump', 'dump', 'rekka', 'huolto'].forEach((t) => stow(g, addUnit(g, t)));
+    ['jumbo', 'panos', 'lasta', 'kaivuri', 'lujit', 'dump', 'dump', 'rekka', 'huolto'].forEach((t, i) => { const u = stow(g, addUnit(g, t)); if (u.gen) Object.assign(u, { used: 1, age: 0.35 + (i * 7 % 5) * 0.06, cond: 0.78 + (i * 3 % 4) * 0.05 }); });
     return g;
   }
   /* Tarvikkeet koneen mukana: jumbolla ja poravaunulla kruunuja (kpl), panostusautolla emulsiota (kg) */
@@ -456,16 +457,19 @@ const Sim = (() => {
   /* ---- Mallit ja ikä ----
      rq = malli, jolla taso l kulkee täyttä vauhtia. Uusi kone ostetaan valmiiksi siinä mallissa, jota syvin taso tarvitsee. */
   const rq = (l) => l ? Math.ceil(base(l) / 2) : 1, miss = (u, l) => u.gen && !TYPES[u.type].pit ? Math.max(0, rq(l) - u.gen) : 0, avail = (g) => { let n = 1; for (let k = 2; k <= 4; k++) if (g.lv[GEN_L[k]].open) n = k; return n; }, newGen = (g) => Math.min(avail(g), rq(bottom(g)));
-  const vim = (u) => u.age > 1 ? Math.max(0.75, 1.5 - 0.5 * u.age) : 1; // vanha kone hidastuu enintään neljänneksen
+  /* Käytetty kone (u.used): puolet halvempi, mutta hitaampi, kuluu nopeammin ja hajoaa herkemmin. Kaivos alkaa käytetyllä kalustolla. */
+  const USED = { cost: 0.5, v: 0.92, wear: 1.5, fail: 2 };
+  const vim = (u) => (u.used ? USED.v : 1) * (u.age > 1 ? Math.max(0.75, 1.5 - 0.5 * u.age) : 1); // vanha kone hidastuu enintään neljänneksen
   const machines = (g) => [...g.units, ...(g.pit ? g.pit.units : [])].filter((u) => u.gen), machine = (g, id) => machines(g).find((u) => u.id === +id), old1 = (u) => u.age >= 0.9 && !u.next;
   const gc = (u, k) => TYPES[u.type].cost * (TYPES[u.type].pit ? GEN_P : GEN_C)[k], tens = (v) => Math.max(10, Math.round(v / 10) * 10);
-  const genCost = (g, u) => tens(off(g) * gc(u, u.gen + 1) - 0.25 * gc(u, u.gen) * (1 - 0.8 * Math.min(1, u.age))), overCost = (g, u) => tens(off(g) * 0.3 * gc(u, u.gen)), kitCost = (g, u) => tens(off(g) * TYPES[u.type].cost * KIT_C[u.gen]); // vaihdossa vanhasta saa hyvityksen
+  const nx = (g, u) => u.used && avail(g) <= u.gen ? u.gen : u.gen + 1; // malli, johon kone vaihtuu: käytetty vaihtuu uuteen samaan malliin, jos uudempaa ei vielä saa
+  const genCost = (g, u) => tens(off(g) * gc(u, nx(g, u)) - (u.used ? 0.12 : 0.25) * gc(u, u.gen) * (1 - 0.8 * Math.min(1, u.age))), overCost = (g, u) => tens(off(g) * 0.3 * gc(u, u.gen)), kitCost = (g, u) => tens(off(g) * TYPES[u.type].cost * KIT_C[u.gen]); // vaihdossa vanhasta saa hyvityksen
   /* Kerralla uudistettavat: ilman tyyppiä kaikki vanhat koneet, tyypin kanssa kaikki sen koneet, joille on jotain tarjolla */
-  const batch = (g, up, t) => machines(g).filter((u) => (TYPES[t] ? u.type === t && !u.next && (up || u.age >= 0.6) : old1(u)) && (!up || u.gen < avail(g)));
+  const batch = (g, up, t) => machines(g).filter((u) => (TYPES[t] ? u.type === t && !u.next && (up || u.age >= 0.6) : old1(u)) && (!up || u.used || u.gen < avail(g)));
   function renew(g, u, k) { // k = gen: uudempi malli, over: peruskorjaus. Maan alla kone käy pajalla, kun se vapautuu.
-    const c = k === 'gen' ? genCost(g, u) : overCost(g, u); if (g.money < c) return false; g.money -= c; if (k === 'gen') g.st.gens++; if (TYPES[u.type].pit) { u.next = k; renewed(g, u); } else u.next = k; return true;
+    const c = k === 'gen' ? genCost(g, u) : overCost(g, u); if (g.money < c) return false; g.money -= c; if (k === 'gen') { g.st.gens++; u.to = nx(g, u); } if (TYPES[u.type].pit) { u.next = k; renewed(g, u); } else u.next = k; return true;
   }
-  function renewed(g, u) { if (u.next === 'gen') { u.gen++; u.age = 0; } else u.age = 0.25; g.ev.push({ e: 'renewed', id: u.id, k: u.next }); u.next = ''; }
+  function renewed(g, u) { if (u.next === 'gen') { u.gen = u.to || u.gen + 1; u.age = 0; u.used = 0; } else u.age = 0.25; g.ev.push({ e: 'renewed', id: u.id, k: u.next }); u.next = ''; }
   /* Hintataso nousee kaivoksen syvetessä: sillä kerrotaan tarvikkeet, kairaus ja rikastamon käyttö */
   const heads = (g) => { const a = []; for (let l = 1; l <= HL; l++) if (g.lv[l].open) a.push(l); return a; };
   const index = (g) => Math.pow(LV[bottom(g)].price / LV[1].price, 0.85);
@@ -532,9 +536,10 @@ const Sim = (() => {
       if (TYPES[key].pit && !g.pit) return { cost: unitCost(g, key), why: 'Osta ensin avolouhosalue' };
       return count(g, key) >= (key === 'rekka' && g.land.yard ? 12 : TYPES[key].max) ? { max: true } : { cost: unitCost(g, key), why: !TYPES[key].pit && !YARDERS[key] && used(g) >= places(g) ? (g.bays < BAY_COST.length ? 'Osta ensin pressuhalli koneelle' : 'Louhi ensin konehalli koneelle') : undefined };
     }
+    if (kind === 'used') { const o = offer(g, 'unit', key); return o.max ? o : { ...o, cost: tens(o.cost * USED.cost) }; }
     if (kind === 'gen' || kind === 'over') {
-      const u = machine(g, key), up = kind === 'gen'; if (!u || (up && u.gen > 3)) return { max: true }; const cost = up ? genCost(g, u) : overCost(g, u);
-      return { cost, why: u.next ? (u.next === 'gen' ? 'Uusi malli on tilattu' : 'Peruskorjaus on tilattu') : up && !g.lv[GEN_L[u.gen + 1]].open ? `Avaa ensin taso ${GEN_L[u.gen + 1]}` : !up && u.age < 0.6 ? 'Kone on vielä hyvässä iässä' : undefined };
+      const u = machine(g, key), up = kind === 'gen'; if (!u || (up && nx(g, u) > 4)) return { max: true }; const cost = up ? genCost(g, u) : overCost(g, u);
+      return { cost, why: u.next ? (u.next === 'gen' ? 'Uusi malli on tilattu' : 'Peruskorjaus on tilattu') : up && nx(g, u) > avail(g) ? `Avaa ensin taso ${GEN_L[nx(g, u)]}` : !up && u.age < 0.6 ? 'Kone on vielä hyvässä iässä' : undefined };
     }
     if (kind === 'genall' || kind === 'overall') { const up = kind === 'genall', w = batch(g, up, key), c = w.map((u) => up ? genCost(g, u) : overCost(g, u)).sort((a, b) => a - b); return w.length ? { cost: c[0], all: c.reduce((a, b) => a + b, 0), n: w.length } : { cost: 0, why: 'Kaikki koneet ovat hyvässä iässä', n: 0 }; }
     if (kind === 'kit' || kind === 'kitall') {
@@ -597,6 +602,7 @@ const Sim = (() => {
     }
     g.money -= o.cost;
     if (kind === 'unit') g.ev.push({ e: 'newunit', id: addUnit(g, key).id });
+    else if (kind === 'used') { const u = addUnit(g, key); Object.assign(u, { used: 1, age: 0.35 + Math.random() * 0.3, cond: 0.75 + Math.random() * 0.2 }); g.ev.push({ e: 'newunit', id: u.id }); }
     else if (kind === 'up' || kind === 'infra') g.up[key]++;
     else if (kind === 'level') { g.lv[key].open = true; g.ev.push({ e: 'open', l: key }); }
     else if (kind === 'west') { const l = NL + key, h = g.lv[l]; h.open = true; ahead(g, l, h); g.ev.push({ e: 'open', l }); }
@@ -1009,9 +1015,9 @@ const Sim = (() => {
       if (g.care && !u.due && u.cond < 0.52) order1(g, u);
       if (u.due && u.st === 'idle' && u.parked && u.k === 'yard' && room > 0) { u.st = 'toserv'; u.t = 0; u.tent = camp; camp = false; room--; continue; }
       if (u.k === 'yard' || !(u.moving || u.st === 'work')) continue;
-      u.cond = Math.max(0, u.cond - dt / WEAR * MAPS[g.map].wear * (1 + 0.05 * base(deep(u))) * (g.tech.battery ? 0.7 : 1) * Math.pow(1.25, miss(u, deep(u))) * (u.type === 'lasta' && u.kit === 2 ? 0.5 : 1) * (g.lv[deep(u)] && g.lv[deep(u)].hot ? 1.6 : 1));
+      u.cond = Math.max(0, u.cond - dt / WEAR * (u.used ? USED.wear : 1) * MAPS[g.map].wear * (1 + 0.05 * base(deep(u))) * (g.tech.battery ? 0.7 : 1) * Math.pow(1.25, miss(u, deep(u))) * (u.type === 'lasta' && u.kit === 2 ? 0.5 : 1) * (g.lv[deep(u)] && g.lv[deep(u)].hot ? 1.6 : 1));
       { const a = u.age; u.age += dt / LIFE * Math.sqrt(MAPS[g.map].wear) * (g.tech.battery ? 0.8 : 1) * (u.type === 'lasta' && u.kit === 2 ? 0.5 : 1); if (a < 1 && u.age >= 1) g.ev.push({ e: 'aged', id: u.id, type: u.type }); }
-      const p = (0.0002 + (u.cond < RISKY ? 0.013 * Math.pow((RISKY - u.cond) / RISKY, 1.4) : 0)) * (u.age > 1 ? 1.5 : 1);
+      const p = (0.0002 + (u.cond < RISKY ? 0.013 * Math.pow((RISKY - u.cond) / RISKY, 1.4) : 0)) * (u.age > 1 ? 1.5 : 1) * (u.used ? USED.fail : 1);
       if (risk && u.k !== 'node' && Math.random() < dt * p * haz(g) * (u.type === 'dump' && g.tech.auto ? 0.4 : 1)) { u.broken = 1; u.moving = false; u.hold = false; u.vel = 0; const w = where(u); g.ev.push({ e: 'broke', id: u.id, type: u.type, l: w.lane === 'drift' ? w.f : 0, ramp: w.lane === 'ramp' ? rampPos(w.s).f : 0 }); }
     }
   }
@@ -1530,7 +1536,7 @@ const Sim = (() => {
     if (m) for (const i of goals(g)) { const q = MISSIONS[i]; if (!q.ok(g)) continue; g.money += q.r; g.st.earned += q.r; g.md = g.md || {}; g.md[i] = 1; g.ev.push({ e: 'mission', r: q.r, t: q.t }); const was = g.mission; while (g.md[g.mission]) delete g.md[g.mission++]; if (was < 8 && g.mission >= 8) g.orderIn = 20; break; }
   }
 
-  return { calls, places, used, BAY_CAP, BAY_X, BAY_COST, bayOf, canSpray, canInj, canGrout, HALL_CAP, hallN, cureT, MODELS, KITS, HARD, HOT, POP_T, rq, miss, vim, avail, newGen, machines, machine, genCost, overCost, kitCost, yours, asks, pull, choose, boltCost, grout, chill, chillCost, danger, inZone, closed, blastWhy, arm, armAll, armed, goals, FIRST_S, HL, base, heads, NET, stale, limitM, LAND, YD, gate, season, SEASON, DEEP, PIT, FIELD, BENCH, bx, by, bl, pitPos, pitX, pitS, pgrade, shock, fieldCost, fieldWhy, pitPick, pitPress, pitClear, pitPile, kiviCap, pace, waiting, TECH, PERKS, PERK_C, REP, GATES, repFor, today, openAll, TENT_X, STORE_X, EMU_X, BITS, LOT, CONT, TANK, BOOM_S, supCap, supMin, low, bitsIn, bitCap, emuCap, coming, lotCost, VOID_T, MILL_X, millCost, millRate, conCap, coreCost, core, pick, survey, turn, MAPS, DIFF, ORE_X, WASTE_X, LOAD_X, SERVE, RISKY, WORKERS, WIDE_T, MX, BY, crushRate, hopCap, pileCap, roadCap, isWide, worn, serveCost, blockade, where, bottom, fallRate, haz, deep, TIP_X, SHAFT, BIN, skipCap, skip, wet, JX, RX, SURF, GAP, FACE0, PPM, NL, CRUSH_X, SHOP_X, FY, S, LV, TYPES, INFRA, MISSIONS, GROUP, BUCKET, rampPos, NS, clear, inside, onRamp, migrate, create, tick, press, buy, offer, count, free, unit, need, spot, face, length, pile, lastX, cap, price, nextLevel, share, rich, rockQ, plan };
+  return { nx, calls, places, used, BAY_CAP, BAY_X, BAY_COST, bayOf, canSpray, canInj, canGrout, HALL_CAP, hallN, cureT, MODELS, KITS, HARD, HOT, POP_T, rq, miss, vim, avail, newGen, machines, machine, genCost, overCost, kitCost, yours, asks, pull, choose, boltCost, grout, chill, chillCost, danger, inZone, closed, blastWhy, arm, armAll, armed, goals, FIRST_S, HL, base, heads, NET, stale, limitM, LAND, YD, gate, season, SEASON, DEEP, PIT, FIELD, BENCH, bx, by, bl, pitPos, pitX, pitS, pgrade, shock, fieldCost, fieldWhy, pitPick, pitPress, pitClear, pitPile, kiviCap, pace, waiting, TECH, PERKS, PERK_C, REP, GATES, repFor, today, openAll, TENT_X, STORE_X, EMU_X, BITS, LOT, CONT, TANK, BOOM_S, supCap, supMin, low, bitsIn, bitCap, emuCap, coming, lotCost, VOID_T, MILL_X, millCost, millRate, conCap, coreCost, core, pick, survey, turn, MAPS, DIFF, ORE_X, WASTE_X, LOAD_X, SERVE, RISKY, WORKERS, WIDE_T, MX, BY, crushRate, hopCap, pileCap, roadCap, isWide, worn, serveCost, blockade, where, bottom, fallRate, haz, deep, TIP_X, SHAFT, BIN, skipCap, skip, wet, JX, RX, SURF, GAP, FACE0, PPM, NL, CRUSH_X, SHOP_X, FY, S, LV, TYPES, INFRA, MISSIONS, GROUP, BUCKET, rampPos, NS, clear, inside, onRamp, migrate, create, tick, press, buy, offer, count, free, unit, need, spot, face, length, pile, lastX, cap, price, nextLevel, share, rich, rockQ, plan };
 })();
 
 /* Kaivospomo – piirtäjät. Kaikki grafiikka syntyy koodista. Koneiden origo on maassa koneen keskellä, nokka oikealle. */
@@ -2149,7 +2155,7 @@ const Scene = (() => {
   function parkUnit(g, sim, u, X) { // d = syvyys hallissa riveinä, c = siirtyminen väylältä omalle puolelle
     const n = row(u.slot), p = u.dp, d = n * mid(p, 0.1, 0.8), c = mid(p, 0.72, 1), side = u.slot % 2 ? 1 : -1, z = 1 + (0.56 - n * 0.042 - 1) * mid(p, 0, 0.8), f = u.st === 'idle' && p < 1 ? 1 - 2 * mid(p, 0.05, 0.3) : -1;
     g.save(); g.translate(X + side * (22 - n * 2) * c, SURF - (1.5 + n * 6.2) * mid(p, 0.1, 0.8)); g.scale(z * (Math.abs(f) < 0.14 ? 0.14 * (f < 0 ? -1 : 1) : f), z);
-    const on = { t: 0, roll: p < 1 ? p * 5 : 0, work: 0, p: 0, load: 0, tip: 0, mk: u.mk, gen: u.gen, kit: u.kit, inj: u.inj, side: u.side, old: u.age > 1, sup: 1, ev: sim.tech.battery, auto: sim.tech.auto }; DRAW[u.type](g, on); gadgets(g, u.type, on); g.restore(); return d;
+    const on = { t: 0, roll: p < 1 ? p * 5 : 0, work: 0, p: 0, load: 0, tip: 0, mk: u.mk, gen: u.gen, kit: u.kit, inj: u.inj, side: u.side, old: u.age > 1 || !!u.used, sup: 1, ev: sim.tech.battery, auto: sim.tech.auto }; DRAW[u.type](g, on); gadgets(g, u.type, on); g.restore(); return d;
   }
   /* Seuraavan hallin paikka näkyy, kun halli tehtävän mukaan tarvitaan tai paikat ovat lopussa */
   const plot = (sim) => sim.bays < Sim.BAY_COST.length && (Sim.used(sim) > Sim.places(sim) - 3 || Sim.goals(sim).some((i) => Sim.MISSIONS[i].kind === 'bay'));
@@ -2624,7 +2630,7 @@ function drawUnit(u, dt) {
   const p = pose(u), v = view[u.id] || (view[u.id] = { sx: p.dir, a: p.a, roll: 0, px: p.x, py: p.y, sc: 1, nx: 0, tip: 0, puff: 0, born: 1 });
   if (u.k === 'yard' && u.dp > 0) { view[u.id] = { sx: u.dir, a: 0, roll: 0, px: u.x, py: SURF, sc: 1, nx: 0, tip: 0, puff: 0.4, born: 0, ln: 0 }; return; } // hallissa olevan koneen piirtää halli
   if (u.k === 'road' && u.st === 'idle') return; if (u.type === 'huolto' && !u.job && !u.moving && sim.units.some((o) => o.type === 'huolto' && !o.job && !o.moving && o.id < u.id)) return; // vapaista korjaajista näkyy yksi
-  const h = u.job && u.type !== 'huolto' ? sim.lv[u.job] : null, wait = u.st === 'wait', work = u.st === 'work' && u.type !== 'lasta' && !u.broken, on = { t: wait ? 0 : T, roll: v.roll, work: work || wait ? 1 : 0, p: wait ? h.dp : work && h ? h.p : 0, load: 0, ore: u.fill ? 0 : u.from || u.job || 1, l: u.job, tip: 0, mk: u.mk, sup: u.type === 'panos' ? u.sup / Sim.supCap('panos', u) : 0, gen: u.gen, kit: u.kit, inj: u.inj, side: u.side, fan: h && h.st === 'leak' && u.st === 'work', old: u.age > 1, auto: sim.tech.auto, ev: sim.tech.battery && Sim.WORKERS.includes(u.type), rem: u.type === 'lasta' && sim.tech.remote };
+  const h = u.job && u.type !== 'huolto' ? sim.lv[u.job] : null, wait = u.st === 'wait', work = u.st === 'work' && u.type !== 'lasta' && !u.broken, on = { t: wait ? 0 : T, roll: v.roll, work: work || wait ? 1 : 0, p: wait ? h.dp : work && h ? h.p : 0, load: 0, ore: u.fill ? 0 : u.from || u.job || 1, l: u.job, tip: 0, mk: u.mk, sup: u.type === 'panos' ? u.sup / Sim.supCap('panos', u) : 0, gen: u.gen, kit: u.kit, inj: u.inj, side: u.side, fan: h && h.st === 'leak' && u.st === 'work', old: u.age > 1 || !!u.used, auto: sim.tech.auto, ev: sim.tech.battery && Sim.WORKERS.includes(u.type), rem: u.type === 'lasta' && sim.tech.remote };
   let dir = p.dir, tip = 0, deep = 0; if (u.k === 'zone') dir = (u.type === 'dump' || u.type === 'betoni' ? -1 : 1) * SG(u.f); // perässä ei mahdu kääntymään: koneet peruuttavat pois ja autot ajavat sisään perä edellä
   if (u.type === 'dump' && u.k === 'zone') deep = 1;
   if (u.type === 'lasta') {
@@ -2744,7 +2750,7 @@ function foreman(l, h, dt) {
 function drawPit(dt) {
   const P = sim.pit, order = { vaunu: 0, pemu: 1, lapio: 2, kivi: 3 };
   for (const u of [...P.units].sort((a, b) => order[a.type] - order[b.type])) {
-    const p = Sim.pitPos(u.j, u.s), v = view['p' + u.id] || (view['p' + u.id] = { sx: u.dir, a: 0, roll: 0, px: p.x, tip: 0, puff: 0, born: 1 }), h = u.job && P.b[u.job], work = u.st === 'work', on = { t: T, roll: 0, work: work && h ? 1 : 0, p: 0, load: 0, ore: 1, tip: 0, gen: u.gen, old: u.age > 1 }; let dir = u.dir, tip = 0;
+    const p = Sim.pitPos(u.j, u.s), v = view['p' + u.id] || (view['p' + u.id] = { sx: u.dir, a: 0, roll: 0, px: p.x, tip: 0, puff: 0, born: 1 }), h = u.job && P.b[u.job], work = u.st === 'work', on = { t: T, roll: 0, work: work && h ? 1 : 0, p: 0, load: 0, ore: 1, tip: 0, gen: u.gen, old: u.age > 1 || !!u.used }; let dir = u.dir, tip = 0;
     if (u.type === 'vaunu') on.p = h ? h.p % 1 : 0;
     if (u.type === 'lapio' && work) { const q = u.t; on.dig = q < 0.4 ? Math.sin(q / 0.4 * Math.PI) : 0; on.sw = q < 0.4 ? 0 : q < 0.55 ? (q - 0.4) / 0.15 : q < 0.8 ? 1 : (1 - q) / 0.2; on.load = q > 0.25 && q < 0.6; on.ore = h && hash(Math.floor(h.tons / 30)) < h.ore ? u.job : 0; }
     if (u.type === 'kivi') { on.load = u.load / Sim.kiviCap(u); on.ore = u.what === 'raakku' ? 0 : u.l; if (u.st === 'tip') { dir = -1; tip = u.t < 0.6 ? ease(u.t / 0.35) : 1 - ease((u.t - 0.7) / 0.3); if (u.t > 0.45) on.load = 0; } }
@@ -2958,7 +2964,7 @@ function whatFor(u) {
 }
 function choose(u) { chosen = u ? u.id : 0; chosenT = T; const e = $('info'); e.classList.toggle('on', !!u); if (!u) return; Sound.tick(); const M = Sim.WORKERS.includes(u.type); e.innerHTML = `<img src="${icon[u.type]}" alt=""><div><b></b><span></span></div>${M ? '<button>Avaa</button>' : ''}`; if (M) e.querySelector('button').onclick = () => { choose(0); openSheet('M' + u.type); }; syncInfo(); }
 function syncInfo() {
-  if (!chosen) return; const u = Sim.unit(sim, chosen); if (!u || sheet || T - chosenT > 9) return choose(0); const e = $('info'), a = nameOf(u) + (u.gen ? `, malli ${u.gen}` : ''), c = whatFor(u) + (u.cond !== undefined && Sim.WORKERS.includes(u.type) && !u.broken ? `. Kunto ${Math.round(u.cond * 20) * 5} %` : '');
+  if (!chosen) return; const u = Sim.unit(sim, chosen); if (!u || sheet || T - chosenT > 9) return choose(0); const e = $('info'), a = nameOf(u) + (u.gen ? `, ${u.used ? 'käytetty' : `malli ${u.gen}`}` : ''), c = whatFor(u) + (u.cond !== undefined && Sim.WORKERS.includes(u.type) && !u.broken ? `. Kunto ${Math.round(u.cond * 20) * 5} %` : '');
   const [b, s] = e.children[1].children; if (b.textContent !== a) b.textContent = a; if (s.textContent !== c) s.textContent = c;
 }
 /* Pullonkaula: kuinka suuren osan viime minuuteista perät tai murska ovat odottaneet tätä konetta */
@@ -2982,7 +2988,7 @@ function pan() {
 }
 const CREW = ['jumbo', 'pora', 'kaira', 'injek', 'panos', 'lasta', 'kaivuri', 'lujit', 'ruisku', 'betoni', 'dump'], FIX = ['huolto', 'pumppu'];
 function sheetTap(e) {
-  const b = e.target.closest('button'); if (!b) return; const { pick, grade, field, tab, open, choice } = b.dataset; if (open) { Sound.tick(); return openSheet('M' + open); } if (b.dataset.bulk) return purchase(b.dataset.bulk, 0); if (choice) return decide(choice); if (b.classList.contains('mini') && !b.dataset.kind) return; if (tab) { mineTab = tab; aimed = null; Sound.tick(); $('rows').scrollTop = 0; return fillSheet(); } if (field !== undefined) { const k = +sheet.slice(1); if (Sim.pitPick(sim, k, +field)) { Sound.send(); say('Poravaunu lähtee poraamaan kenttää.', true); closeSheet(); store(); } else { Sound.no(); say(Sim.fieldWhy(sim, k, +field) || `Kenttä maksaa ${eur(Sim.fieldCost(sim, k, +field))}`); } return; } if (b.classList.contains('mini')) return purchase(b.dataset.kind, b.dataset.key);
+  const b = e.target.closest('button'); if (!b) return; const { pick, grade, field, tab, open, choice } = b.dataset; if (open) { Sound.tick(); return openSheet('M' + open); } if (b.dataset.shop) { opt.used = +b.dataset.shop; Sound.tick(); store(); return fillSheet(); } if (b.dataset.bulk) return purchase(b.dataset.bulk, 0); if (choice) return decide(choice); if (b.classList.contains('mini') && !b.dataset.kind) return; if (tab) { mineTab = tab; aimed = null; Sound.tick(); $('rows').scrollTop = 0; return fillSheet(); } if (field !== undefined) { const k = +sheet.slice(1); if (Sim.pitPick(sim, k, +field)) { Sound.send(); say('Poravaunu lähtee poraamaan kenttää.', true); closeSheet(); store(); } else { Sound.no(); say(Sim.fieldWhy(sim, k, +field) || `Kenttä maksaa ${eur(Sim.fieldCost(sim, k, +field))}`); } return; } if (b.classList.contains('mini')) return purchase(b.dataset.kind, b.dataset.key);
   if (grade !== undefined) { sim.grade = +grade; Sound.tick(); fillSheet(); return; }
   if (pick !== undefined) { const l = +sheet.slice(1); if (Sim.pick(sim, l, +pick)) { Sound.send(); say(['Perä jatkuu suoraan.', 'Perä kääntyy vasemmalle.', 'Perä kääntyy oikealle.'][+pick], true); closeSheet(); store(); } }
 }
@@ -2998,7 +3004,7 @@ function buildBar() {
   $('blast').addEventListener('click', () => { if ($('blast').classList.contains('send')) { let c = 0; for (const l of Sim.calls(sim)) if (Sim.press(sim, l)) c++; if (c) say('Koneet lähtevät periin.', true); return; } const n = Sim.armAll(sim); if (!n) { Sound.no(); say(Sim.blastWhy(sim, Sim.armed(sim)[0] || 1) || 'Räjäytys ei onnistu juuri nyt.'); } });
   $('task').addEventListener('click', () => { if (T < taskOpen && taskAll) { taskOpen = 0; taskAll = false; } else { taskOpen = T + 20; taskAll = true; } });
 }
-const can = (kind, key) => { const o = Sim.offer(sim, kind, key); return !o.max && !o.why && sim.money >= o.cost; };
+const can = (kind, key) => { const o = Sim.offer(sim, shop(kind, key), key); return !o.max && !o.why && sim.money >= o.cost; };
 const gated = (t) => t === 'betoni' ? gated('ruisku') : t === 'pit' ? !sim.land.pit : t in Sim.GATES && !sim.gate[t];
 function layoutBar() { for (const b of $('bar').children) b.style.display = gated(b.dataset.t) ? 'none' : ''; fresh = {}; }
 /* Verkot, joiden teho ei riitä */
@@ -3072,14 +3078,16 @@ const MT = [['verkot', 'Verkot'], ['tunnelit', 'Tunnelit'], ['perat', 'Perät'],
 /* Tietoruudut ja koneluettelo valikon yhteydessä */
 const fact = (a, b, hot) => `<div${hot ? ' class="hot"' : ''}><dt>${a}</dt><dd>${b}</dd></div>`;
 /* Koneet: yksi rivi konetyyppiä kohti. Pylväät ovat koneita: korkeus kertoo mallin ja väri iän. */
-const nextUp = (t) => Sim.machines(sim).filter((u) => u.type === t && u.gen < 4 && !u.next).sort((a, b) => a.gen - b.gen || b.age - a.age)[0];
+const nextUp = (t) => Sim.machines(sim).filter((u) => u.type === t && Sim.nx(sim, u) < 5 && !u.next).sort((a, b) => (b.used || 0) - (a.used || 0) || a.gen - b.gen || b.age - a.age)[0];
 const aging = (u) => u.age >= 1 ? '#D9402B' : u.age >= 0.7 ? '#E8A21F' : '#3F9B57';
-const mini = (kind, key, word, own = 'Valmis') => { const o = Sim.offer(sim, kind, key), ok = !o.max && !o.why && sim.money >= o.cost, lv = o.why && o.why.startsWith('Avaa ensin taso') ? 'taso ' + o.why.slice(16) : ''; return `<button class="mini ${ok ? 'can' : ''} ${o.max ? 'own' : ''}" data-kind="${kind}" data-key="${key}" aria-disabled="${!ok}"><small>${word}</small>${o.max ? own : lv || (o.why && o.why.includes('halli') ? 'Ei paikkaa' : o.why && o.why.includes('tilattu') ? 'Tilattu' : eur(o.cost))}</button>`; };
+/* Konekauppa: uudet tai käytetyt. Valinta koskee kaikkia maanalaisia koneita. */
+const shop = (kind, key) => kind === 'unit' && opt.used && Sim.WORKERS.includes(key) ? 'used' : kind;
+const mini = (kind, key, word, own = 'Valmis') => { const o = Sim.offer(sim, shop(kind, key), key), ok = !o.max && !o.why && sim.money >= o.cost, lv = o.why && o.why.startsWith('Avaa ensin taso') ? 'taso ' + o.why.slice(16) : ''; return `<button class="mini ${ok ? 'can' : ''} ${o.max ? 'own' : ''}" data-kind="${kind}" data-key="${key}" aria-disabled="${!ok}"><small>${word}</small>${o.max ? own : lv || (o.why && o.why.includes('halli') ? 'Ei paikkaa' : o.why && o.why.includes('tilattu') ? 'Tilattu' : eur(o.cost))}</button>`; };
 function fleet(list = CREW) {
   const u = Sim.used(sim), c = Sim.places(sim), hall = list !== CREW ? '' : `<div class="mach"><div class="mi"><img src="${icon.halli}" alt=""><div><b>Pressuhalli</b><span class="${u >= c ? 'z' : ''}">${u}/${c} paikkaa</span></div></div>${mini('bay', 0, 'Osta halli', 'Valmis')}<span></span></div>`;
   return hall + list.filter((t) => !gated(t)).map((t) => {
     const U = Sim.machines(sim).filter((u) => u.type === t), n = U.length, f = TYPES[t].pit ? U.filter((u) => u.st === 'idle').length : Sim.free(sim, t), u = nextUp(t);
-    return `<div class="mach"><button class="mi" data-open="${t}" ${n ? '' : 'disabled'} aria-label="${TYPES[t].name}: mallit ja varusteet"><img src="${icon[t]}" alt=""><div><b>${TYPES[t].name}</b><span class="${n && !f ? 'z' : ''}">${n ? `${f}/${n} vapaana` : ABOUT[t]}</span>${n ? `<div class="gens">${U.map((q) => `<i style="height:${3 + q.gen * 3}px;background:${aging(q)}"></i>`).join('')}</div>` : ''}</div></button>${mini('unit', t, 'Osta')}${u ? mini('gen', u.id, `Malli ${u.gen + 1}`) : n ? `<button class="mini own" aria-disabled="true"><small>Mallit</small>${U.some((q) => q.next) ? 'Tilattu' : 'Uusimmat'}</button>` : '<span></span>'}</div>`;
+    return `<div class="mach"><button class="mi" data-open="${t}" ${n ? '' : 'disabled'} aria-label="${TYPES[t].name}: mallit ja varusteet"><img src="${icon[t]}" alt=""><div><b>${TYPES[t].name}</b><span class="${n && !f ? 'z' : ''}">${n ? `${f}/${n} vapaana` : ABOUT[t]}</span>${n ? `<div class="gens">${U.map((q) => `<i style="height:${3 + q.gen * 3}px;background:${q.used ? '#9A5B2B' : aging(q)}"></i>`).join('')}</div>` : ''}</div></button>${mini('unit', t, 'Osta')}${u ? mini('gen', u.id, Sim.nx(sim, u) === u.gen ? 'Uuteen' : `Malli ${Sim.nx(sim, u)}`) : n ? `<button class="mini own" aria-disabled="true"><small>Mallit</small>${U.some((q) => q.next) ? 'Tilattu' : 'Uusimmat'}</button>` : '<span></span>'}</div>`;
   }).join('');
 }
 /* Yhden konetyypin koneet: malli, kunto, ikä ja varuste */
@@ -3091,7 +3099,7 @@ function oldies() {
 }
 function garage(t) {
   const U = Sim.machines(sim).filter((u) => u.type === t), K = Sim.KITS[t], bar = (n, v, c) => `<span class="gauge">${n}<i style="--o:${Math.round(v * 20) * 5}%;--c:${c}"></i></span>`;
-  return U.map((u, i) => { const m = u.job && Sim.miss(u, u.job); return `<div class="unit"><header><b>${TYPES[t].name}${U.length > 1 ? ' ' + (i + 1) : ''}</b><em>${doing(u)}</em></header><p>Malli ${u.gen}, ${Sim.MODELS[u.gen].name.toLowerCase()}${u.inj ? ', tankokasetit' : ''}${u.side ? ', sivukaatokauha' : ''}${m ? `. <strong>Liian vanha malli tasolle ${base(u.job)}</strong>` : ''}</p><div class="two">${bar('Ikä', Math.min(1, u.age), aging(u))}${u.cond === undefined ? '' : bar('Kunto', u.cond, u.broken || u.cond < Sim.RISKY ? '#D9402B' : u.cond < Sim.SERVE ? '#E8A21F' : '#3F9B57')}</div><div class="two">${mini('gen', u.id, u.gen > 3 ? 'Malli' : `Vaihda malliin ${u.gen + 1}`, 'Uusin')}${u.age < 0.6 && !u.next ? `<button class="mini" aria-disabled="true"><small>Peruskorjaus</small>Ei tarvita</button>` : mini('over', u.id, 'Peruskorjaus')}</div>${K ? `<div class="two">${K.map((q, j) => mini('kit', `${u.id}:${j + 1}`, q[0], 'Asennettu')).join('')}</div>` : ''}</div>`; }).join('');
+  return U.map((u, i) => { const m = u.job && Sim.miss(u, u.job); return `<div class="unit"><header><b>${TYPES[t].name}${U.length > 1 ? ' ' + (i + 1) : ''}</b><em>${doing(u)}</em></header><p>${u.used ? 'Käytetty, malli' : 'Malli'} ${u.gen}, ${Sim.MODELS[u.gen].name.toLowerCase()}${u.inj ? ', tankokasetit' : ''}${u.side ? ', sivukaatokauha' : ''}${m ? `. <strong>Liian vanha malli tasolle ${base(u.job)}</strong>` : ''}</p><div class="two">${bar('Ikä', Math.min(1, u.age), aging(u))}${u.cond === undefined ? '' : bar('Kunto', u.cond, u.broken || u.cond < Sim.RISKY ? '#D9402B' : u.cond < Sim.SERVE ? '#E8A21F' : '#3F9B57')}</div><div class="two">${mini('gen', u.id, Sim.nx(sim, u) > 4 ? 'Malli' : Sim.nx(sim, u) === u.gen ? 'Vaihda uuteen' : `Vaihda malliin ${Sim.nx(sim, u)}`, 'Uusin')}${u.age < 0.6 && !u.next ? `<button class="mini" aria-disabled="true"><small>Peruskorjaus</small>Ei tarvita</button>` : mini('over', u.id, 'Peruskorjaus')}</div>${K ? `<div class="two">${K.map((q, j) => mini('kit', `${u.id}:${j + 1}`, q[0], 'Asennettu')).join('')}</div>` : ''}</div>`; }).join('');
 }
 function factsFor(t) {
   if (t === 'koneet') return fleet(); if (t[0] === 'M') return garage(t.slice(1));
@@ -3135,7 +3143,7 @@ function pricesFor() {
 function listFor(t) {
   if (t === 'piha') return pricesFor();
   if (t === 'varasto') return `<h3>Mitä kruunuja tilataan?</h3><div class="diff" role="radiogroup" aria-label="Kruunulaatu">${Sim.BITS.map((b, i) => `<button role="radio" data-grade="${i}" aria-checked="${i === sim.grade}"><b>${b.name}</b><span>${b.d}. Varastossa ${Math.floor(sim.store.bits[i])}.</span></button>`).join('')}</div><p>Jumbo ja poravaunu ottavat ensin valittua laatua. Kova kivi syvällä kuluttaa kruunuja enemmän.</p>`;
-  if (t === 'koneet') return '<p>Pylväät ovat koneitasi: mitä korkeampi, sitä uudempi malli. Vihreä kone on nuori, punainen vanha. Vanha kone on hitaampi ja hajoaa herkemmin.</p>';
+  if (t === 'koneet') return '<p>Pylväät ovat koneitasi: mitä korkeampi, sitä uudempi malli. Ruskea on käytetty, vihreä nuori ja punainen vanha. Vanha kone on hitaampi ja hajoaa herkemmin.</p>';
   if (t[0] === 'M') { const K = Sim.KITS[t.slice(1)]; return TYPES[t.slice(1)].pit ? '<p>Vanha kone hidastuu enintään neljänneksen. Uusi malli tai peruskorjaus palauttaa vauhdin.</p>' : `<h3>Mikä malli mihinkin?</h3><p>Tasoilla 3 ja 4 tarvitaan malli 2, tasoilla 5 ja 6 malli 3 ja tasoilla 7 ja 8 malli 4. Vanhemmalla mallilla työ on viidenneksen hitaampaa mallia kohti.</p>${K ? `<h3>Varusteet</h3><p>Koneeseen mahtuu yksi varuste kerrallaan.</p>${K.map((q) => `<p><strong>${q[0]}:</strong> ${q[1][0].toLowerCase() + q[1].slice(1)}.</p>`).join('')}` : ''}`; }
   if (t !== 'huolto') return ''; const nr = {}, all = sim.units.filter((u) => Sim.WORKERS.includes(u.type)).map((u) => ({ u, n: nr[u.type] = (nr[u.type] || 0) + 1 })).sort((a, b) => (b.u.broken ? 1 : 0) - (a.u.broken ? 1 : 0) || a.u.cond - b.u.cond).slice(0, 10);
   return `<h3>Koneiden kunto</h3><ol>${all.map(({ u, n }) => { const c = Math.round(u.cond * 20) * 5, s = u.broken ? 'Rikki' : u.st === 'service' ? 'Pajalla' : u.due ? 'Huoltoon' : c + ' %'; return `<li class="con"><b>${TYPES[u.type].name} ${n}</b><i style="--o:${c}%;--c:${u.broken || u.cond < Sim.RISKY ? '#D9402B' : u.cond < Sim.SERVE ? '#E8A21F' : '#3F9B57'}"></i><em>${s}</em></li>`; }).join('')}</ol><p>Punaisella oleva kone hajoaa herkästi. Kapeassa vinotunnelissa se katkaisee tien alemmille tasoille.</p>`;
@@ -3161,7 +3169,7 @@ function fillLevel(l) {
 function fillSheet() {
   if (sheet[0] === 'L') return fillLevel(+sheet.slice(1)); if (sheet[0] === 'P') { const q = fieldsFor(+sheet.slice(1)); put(0, q, () => q); return; }
   if (sheet === 'mine') { const s = short(), q = `<div class="tabs" role="tablist">${MT.map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${k === mineTab}">${n}${k === 'verkot' && s.length ? '<i></i>' : ''}</button>`).join('')}</div>`; put(0, q, () => q); }
-  if (sheet === 'koneet' || sheet === 'piha') { const t = worst(sheet === 'piha' ? ['rekka'] : CREW), q = (t ? `<div class="lag"><div><b>Pullonkaula: ${TYPES[t].name.toLowerCase()}</b>${t === 'rekka' ? 'Murska seisoo, koska kasat ovat täynnä' : t === 'dump' ? 'Lastaus odottaa autoja' : 'Perät odottavat vapaata konetta'}, noin ${Math.round(lag[t] * 10) * 10} % ajasta.</div>${mini('unit', t, 'Osta lisää')}</div>` : '') + (sheet === 'koneet' ? oldies() : ''); put(0, q, () => q); }
+  if (sheet === 'koneet' || sheet === 'piha') { const t = worst(sheet === 'piha' ? ['rekka'] : CREW), q = (t ? `<div class="lag"><div><b>Pullonkaula: ${TYPES[t].name.toLowerCase()}</b>${t === 'rekka' ? 'Murska seisoo, koska kasat ovat täynnä' : t === 'dump' ? 'Lastaus odottaa autoja' : 'Perät odottavat vapaata konetta'}, noin ${Math.round(lag[t] * 10) * 10} % ajasta.</div>${mini('unit', t, 'Osta lisää')}</div>` : '') + (sheet === 'koneet' ? `<div class="tabs two" role="tablist" aria-label="Konekauppa">${['Uudet koneet', 'Käytetyt −50 %'].map((n, i) => `<button role="tab" data-shop="${i}" aria-selected="${!!opt.used === !!i}">${n}</button>`).join('')}</div>${opt.used ? '<p>Käytetty kone on hitaampi, kuluu nopeammin ja hajoaa herkemmin.</p>' : ''}` + oldies() : ''); put(0, q, () => q); }
   const f = factsFor(sheet), q = listFor(sheet), a = document.activeElement, m = a && a.classList.contains('mini') ? `[data-kind="${a.dataset.kind}"][data-key="${a.dataset.key}"]` : ''; if (put(1, f, () => f) && m) $('rows').querySelector('.mini' + m)?.focus({ preventScroll: true });
   fillRows(rowsFor(sheet).filter((x) => !x.tab || x.tab === mineTab)); put(3, q, () => q);
 }
@@ -3172,8 +3180,9 @@ function fillRows(list) {
   const B = [...box.querySelectorAll('.row')]; B.forEach((b, i) => b.addEventListener('click', () => purchase(rows[i].kind, rows[i].key))); if (act !== null && B[act]) B[act].focus({ preventScroll: true });
 }
 function purchase(kind, key) {
+  kind = shop(kind, key);
   if (Sim.buy(sim, kind, key)) { Sound.buy(); if (kind === 'infra' && ['ramp', 'power', 'water'].includes(key)) paintGround(); if (kind === 'serve') say('Koneet käyvät pajalla, kun ne vapautuvat.', true); if (kind === 'core') say('Kairakone on tilattu.', true); if (/^(gen|over)/.test(kind) && !(TYPES[key] ? TYPES[key].pit : +key && TYPES[Sim.machine(sim, key).type].pit)) say(kind.endsWith('all') ? 'Koneet käyvät pajalla vuorotellen.' : 'Kone käy pajalla, kun se vapautuu.', true); if (kind.startsWith('kit') || kind === 'inj' || kind === 'side') say('Varuste on asennettu.', true); if (kind === 'tech') say(`Tutkimus alkoi: ${Sim.TECH[key].name}`, true); if (kind === 'lot') say('Tilaus lähti. Kuorma-auto tuo sen pihalle.', true); syncBar(); if (sheet) fillSheet(true); store(); return; }
-  const o = Sim.offer(sim, kind, key); if (o.max) return; Sound.no(); if (kind === 'unit' && o.why && o.why.includes('halli') && sheet === 'koneet') $('rows').scrollTop = 0; say(o.why ? o.why + '.' : `Rahaa puuttuu vielä ${eur(o.cost - sim.money)}`);
+  const o = Sim.offer(sim, kind, key); if (o.max) return; Sound.no(); if ((kind === 'unit' || kind === 'used') && o.why && o.why.includes('halli') && sheet === 'koneet') $('rows').scrollTop = 0; say(o.why ? o.why + '.' : `Rahaa puuttuu vielä ${eur(o.cost - sim.money)}`);
 }
 function say(t, good) { const e = $('toast'); e.textContent = t; e.className = 'on' + (good ? ' good' : ''); toastT = 2.3; }
 
